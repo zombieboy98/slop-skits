@@ -29,6 +29,7 @@ export function publicJob(t: Task): Task {
     finished: t.finished,
     title,
     priority: t.priority,
+    commit: t.commit,
     result: null,
     stage: null,
     artifact: null,

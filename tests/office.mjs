@@ -123,7 +123,13 @@ try {
         .locator(".terminal")
         .getByText("Check layout", { exact: true })
         .waitFor();
-      fixture.work.finish(id, 0);
+      const sha = "abcdef12".repeat(5);
+      fixture.work.delivered(id, sha, "Shipped");
+      const commit = page.getByRole("link", { name: /View commit abcdef12/ });
+      assert.equal(
+        await commit.getAttribute("href"),
+        "https://github.com/zombieboy98/slop-skits/commit/" + sha,
+      );
       await page.locator(".entry .done").waitFor();
       await page.locator(".tag .active").waitFor({ state: "detached" });
       assert.equal(await page.locator(".sleep").count(), 3);

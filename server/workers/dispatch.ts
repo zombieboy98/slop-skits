@@ -21,6 +21,7 @@ export type Job = {
 };
 export type Output = {
   summary: string;
+  commit?: string;
   artifact?: NonNullable<Task["artifact"]>;
 };
 import { checks } from "../checks.ts";
@@ -97,10 +98,16 @@ export async function execute({
       stage("Checking clean main and GitHub sync");
       const base = await deliveryBase();
       stage("Drafting code changes");
-      const summary = await byte(folder, prompt, out + ".patch", stage);
-      const sha = await deliver(base, out + ".patch", task.id, stage);
+      const { summary, subject } = await byte(
+        folder,
+        prompt,
+        out + ".patch",
+        stage,
+      );
+      const sha = await deliver(base, out + ".patch", task.id, subject, stage);
       return {
-        summary: "Pushed to main · " + sha + " · " + summary,
+        summary,
+        commit: sha,
         artifact: "patch",
       };
     }

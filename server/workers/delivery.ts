@@ -58,6 +58,7 @@ export async function deliver(
   base: string,
   patch: string,
   id: number,
+  subject: string,
   stage: (s: string) => void,
   root = process.cwd(),
   release = publish,
@@ -95,7 +96,9 @@ export async function deliver(
       "user.email=byte@slopskits.invalid",
       "commit",
       "-m",
-      "Byte: implement Studio task #" + id,
+      subject,
+      "-m",
+      "Studio-Task: Byte-" + id,
     );
     const sha = await candidate("rev-parse", "HEAD");
     await appendFile(join(dir, ".git/info/exclude"), "\n/node_modules\n");

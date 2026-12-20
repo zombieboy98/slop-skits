@@ -55,6 +55,20 @@ export function Terminal({
               <div>{t.title}</div>
               {t.ruleVersion && <small>Rules v{t.ruleVersion}</small>}
               {!t.finished && t.stage && <p>{t.stage}</p>}
+              {t.commit && t.state === "done" && (
+                <div>
+                  <a
+                    href={
+                      "https://github.com/zombieboy98/slop-skits/commit/" +
+                      t.commit
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View commit {t.commit.slice(0, 8)} ↗
+                  </a>
+                </div>
+              )}
               {t.artifact && t.state === "done" && (
                 <a
                   href={"/api/outputs/" + t.id + "." + t.artifact}

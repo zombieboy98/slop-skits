@@ -43,8 +43,13 @@ export function scheduler(
                 stage(value);
               },
             });
-            work.progress(task.id, "Complete", result.artifact);
-            work.finish(task.id, 0, result.summary);
+            if (task.agent === "Byte" && result.artifact === "patch") {
+              if (!result.commit) throw Error("Unverified delivery");
+              work.delivered(task.id, result.commit, result.summary);
+            } else {
+              work.progress(task.id, "Complete", result.artifact);
+              work.finish(task.id, 0, result.summary);
+            }
           } catch {
             if (
               work.list().some((t) => t.id === task.id && t.state === "running")

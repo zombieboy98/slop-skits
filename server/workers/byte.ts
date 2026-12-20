@@ -13,6 +13,12 @@ import { z } from "zod";
 import { structured } from "../model.ts";
 const execute = promisify(execFile);
 const changes = z.object({
+  subject: z
+    .string()
+    .trim()
+    .min(5)
+    .max(72)
+    .regex(/^[^\r\n]+$/),
   summary: z.string().min(1).max(350),
   edits: z
     .array(
@@ -83,7 +89,7 @@ export async function byte(
   await execute("git", ["add", "."], opts);
   const plan = await structured(
     dir,
-    "Implement only the assigned task. Include appropriate regression tests. The worker checks, commits and pushes the tested change to main automatically. Do not modify the release pipeline. Inspect relevant source files read-only. Return exact unique before/after snippets, empty before only for new files. Edit only .ts .tsx or .css under apps/{hq,feed}/src, server, tests, packages/core/src. No shell changes. " +
+    "Implement only the assigned task. Include appropriate regression tests. Keep one feature or fix per commit. Write a concise imperative Git subject describing the change, without private details, IDs or trailing punctuation. The worker checks, commits and pushes the tested change to main automatically. Do not modify the release pipeline. Inspect relevant source files read-only. Return exact unique before/after snippets, empty before only for new files. Edit only .ts .tsx or .css under apps/{hq,feed}/src, server, tests, packages/core/src. No shell changes. " +
       prompt,
     changes,
   );
@@ -103,5 +109,5 @@ export async function byte(
   symlinkSync(resolve("node_modules"), join(dir, "node_modules"), "dir");
   await execute(resolve("node_modules/.bin/tsc"), ["--noEmit"], opts);
   writeFileSync(file, stdout);
-  return plan.summary;
+  return { summary: plan.summary, subject: plan.subject };
 }

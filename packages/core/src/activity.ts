@@ -10,6 +10,7 @@ export const taskState = z.enum([
   "interrupted",
   "merged",
 ]);
+export const commitSha = z.string().regex(/^[0-9a-f]{40}$/);
 export const tasks = z.array(
   z.object({
     id: z.number().int(),
@@ -23,6 +24,7 @@ export const tasks = z.array(
     created: z.number(),
     started: z.number().nullable(),
     finished: z.number().nullable(),
+    commit: commitSha.nullable().optional(),
     result: z.string().nullable(),
   }),
 );

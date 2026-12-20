@@ -87,3 +87,25 @@ await test("priority determines pickup with FIFO ties", async () => {
   assert.deepEqual(ids, [2, 3, 4, 1, 5]);
   db.close();
 });
+await test("Byte requires a verified commit for patch completion", async () => {
+  const db = openInbox(":memory:");
+  const id = db.work.assign("Byte", "Improve navigation");
+  const next = db.work.assign("Byte", "Add search");
+  const run = scheduler(
+    db.work,
+    true,
+    () => {},
+    ({ task }) =>
+      Promise.resolve({
+        summary: "Changes",
+        artifact: "patch",
+        ...(task.id === id ? { commit: "a".repeat(40) } : {}),
+      }),
+  );
+  await run();
+  await run();
+  const tasks = db.work.list();
+  assert.equal(tasks.find((t) => t.id === id)?.commit, "a".repeat(40));
+  assert.equal(tasks.find((t) => t.id === next)?.state, "failed");
+  db.close();
+});

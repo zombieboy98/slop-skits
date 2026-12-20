@@ -1,7 +1,12 @@
 import { planning } from "./planning.ts";
 import { employeePolicies } from "./policies.ts";
 import type { DatabaseSync } from "node:sqlite";
-import { agent, tasks, priority } from "../packages/core/src/activity.ts";
+import {
+  agent,
+  tasks,
+  priority,
+  commitSha,
+} from "../packages/core/src/activity.ts";
 import { submission } from "../packages/core/src/contracts.ts";
 export function openWork(db: DatabaseSync) {
   db.exec(`
@@ -12,6 +17,7 @@ export function openWork(db: DatabaseSync) {
  result TEXT, request INTEGER UNIQUE REFERENCES requests(id),
  state TEXT NOT NULL DEFAULT 'queued' CHECK(state IN ('queued','running','done','failed','interrupted')));
  CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY REFERENCES work(id),brief TEXT NOT NULL,stage TEXT,artifact TEXT,modelDay TEXT);
+ CREATE TABLE IF NOT EXISTS deliveries(job INTEGER PRIMARY KEY REFERENCES work(id),sha TEXT NOT NULL UNIQUE);
  CREATE TABLE IF NOT EXISTS priorities(id INTEGER PRIMARY KEY REFERENCES work(id),level TEXT NOT NULL);
  UPDATE runs SET stage=NULL WHERE stage='Daily AI limit reached' AND id IN (SELECT id FROM work WHERE state='queued');
  CREATE INDEX IF NOT EXISTS run_budget ON runs(modelDay);
@@ -23,7 +29,7 @@ export function openWork(db: DatabaseSync) {
     "UPDATE work SET state='interrupted',finished=?,result='Worker heartbeat lost' WHERE state='running' AND heartbeat<?",
   );
   const recent =
-    db.prepare(`SELECT id,coalesce((SELECT name FROM delegates WHERE job=work.id),agent) agent,title,CASE WHEN state='done' AND started IS NULL AND result LIKE 'Merged by Pip into #%' THEN 'merged' ELSE state END state,created,started,finished,result,(SELECT version FROM job_rules WHERE job=work.id) ruleVersion,coalesce((SELECT level FROM priorities WHERE id=work.id),'Normal') priority,(SELECT stage FROM runs WHERE runs.id=work.id) stage,(SELECT artifact FROM runs WHERE runs.id=work.id) artifact FROM work WHERE finished IS NULL OR id IN
+    db.prepare(`SELECT id,coalesce((SELECT name FROM delegates WHERE job=work.id),agent) agent,title,CASE WHEN state='done' AND started IS NULL AND result LIKE 'Merged by Pip into #%' THEN 'merged' ELSE state END state,created,started,finished,result,(SELECT sha FROM deliveries WHERE job=work.id) "commit",(SELECT version FROM job_rules WHERE job=work.id) ruleVersion,coalesce((SELECT level FROM priorities WHERE id=work.id),'Normal') priority,(SELECT stage FROM runs WHERE runs.id=work.id) stage,(SELECT artifact FROM runs WHERE runs.id=work.id) artifact FROM work WHERE finished IS NULL OR id IN
  (SELECT id FROM work WHERE agent='Pip' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 50)
  OR id IN (SELECT id FROM work WHERE agent='Byte' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 50)
  OR id IN (SELECT id FROM work WHERE agent='Reel' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 50)
@@ -122,6 +128,21 @@ export function openWork(db: DatabaseSync) {
       db.prepare(
         "UPDATE work SET heartbeat=? WHERE id=? AND state='running'",
       ).run(Date.now(), id);
+    },
+    delivered(id: number, sha: string, summary: string) {
+      db.exec("SAVEPOINT delivery");
+      try {
+        db.prepare("INSERT INTO deliveries(job,sha) VALUES(?,?)").run(
+          id,
+          commitSha.parse(sha),
+        );
+        this.progress(id, "Complete", "patch");
+        this.finish(id, 0, summary);
+        db.exec("RELEASE delivery");
+      } catch (error) {
+        db.exec("ROLLBACK TO delivery; RELEASE delivery");
+        throw error;
+      }
     },
     finish(id: number, code: number, detail = "Exit " + code) {
       if (

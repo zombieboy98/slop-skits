@@ -48,6 +48,7 @@ await test("Byte isolates failed checks, pushes only its tested commit and refus
       base,
       patch,
       1,
+      "Improve navigation",
       () => {},
       root,
       () => Promise.reject(Error("tests failed")),
@@ -60,6 +61,7 @@ await test("Byte isolates failed checks, pushes only its tested commit and refus
     base,
     patch,
     1,
+    "Improve navigation",
     () => {},
     root,
     (dir) => {
@@ -70,6 +72,11 @@ await test("Byte isolates failed checks, pushes only its tested commit and refus
     },
   );
   assert.equal(await deliveryBase(root), sha);
+  assert.equal(git(remote, "rev-list", "--count", base + "..main"), "1");
+  assert.equal(
+    git(remote, "log", "-1", "--format=%B"),
+    "Improve navigation\n\nStudio-Task: Byte-1",
+  );
   assert.equal(readFileSync(file, "utf8"), "new\n");
   writeFileSync(file, "local change\n");
   await assert.rejects(deliveryBase(root), /clean main/);
