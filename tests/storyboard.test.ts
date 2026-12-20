@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import sharp from "sharp";
 import {
   lineup,
+  locations,
   rotation,
   sequences,
   writingPlan,
@@ -39,7 +40,7 @@ await test("daily and standalone scripts rotate by actual published scene histor
     assert.equal(scenes.includes("jeepney"), false);
     assert.equal((await lineup(db, 1))[0], "court");
     const large = rotation(["store"], 20);
-    assert.equal(new Set(large.slice(0, 6)).size, 6);
+    assert.equal(new Set(large.slice(0, 8)).size, 8);
     assert.ok(large.every((s, i) => i === 0 || large[i - 1] !== s));
   } finally {
     db.close();
@@ -107,7 +108,7 @@ await test("subtitles and active mouths follow recorded audio; no silent setup o
     assert.equal(performanceAt(track, 4).speaker, -1);
     assert.equal(performanceAt(track, 6).speaker, 1);
     assert.match(frameSvg(sample, track, 108), /Second recorded line/);
-    for (const scene of rotation([], 6)) {
+    for (const scene of rotation([], Object.keys(locations).length)) {
       const script = { ...sample, scene };
       const before = frameSvg(script, track, 0),
         after = frameSvg(script, track, 171);
@@ -116,6 +117,14 @@ await test("subtitles and active mouths follow recorded audio; no silent setup o
         /PRIVATE|recorded line|NaN|undefined/,
       );
       assert.notEqual(before, after);
+      if (scene === "news") {
+        assert.match(before, /BALITANG PUSA/);
+        assert.match(after, /BREAKING MEWS/);
+      }
+      if (scene === "call") {
+        assert.match(before, /overflow="hidden"/);
+        assert.match(after, /translate\(151 3/);
+      }
       await sharp(Buffer.from(after)).resize(90).png().toBuffer();
     }
   } finally {

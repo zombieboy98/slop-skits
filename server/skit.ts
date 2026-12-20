@@ -4,6 +4,8 @@ export const script = z.object({
     "orbit",
     "deep",
     "store",
+    "call",
+    "news",
     "jeepney",
     "court",
     "karaoke",

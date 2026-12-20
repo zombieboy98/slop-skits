@@ -1,3 +1,5 @@
+import { audienceSample, youtubeResearch } from "./research.ts";
+import { configuration } from "./assets.ts";
 import { payoffAt } from "./skit.ts";
 import { lineup, locations } from "./storyboard.ts";
 import { singles } from "./singles.ts";
@@ -102,11 +104,10 @@ export async function production(
  (SELECT COALESCE(SUM(length(pcm)),0)/48000.0 FROM slopskits.sounds WHERE id=soundtrack.sound OR id IN (SELECT sound FROM slopskits.extra_sounds e WHERE e.clip=production_scripts.clip)) AS "recordedSeconds" FROM slopskits.production_scripts LEFT JOIN slopskits.soundtrack USING(clip) WHERE clip=?`,
     );
     return Promise.all(
-      (await library.reports())
-        .filter((r) => r.visible)
-        .sort((a, b) => b.published - a.published)
-        .slice(0, 12)
-        .map(async (r) => ({
+      audienceSample(await library.reports()).map(
+        async ({ report: r, popular, feedback }) => ({
+          popular,
+          commentsSampled: r.comments.length,
           title: r.title,
           script: await caption.get(r.id),
           tags: r.tags,
@@ -129,8 +130,9 @@ export async function production(
           not: r.negative,
           completed: r.completion,
           early: r.early,
-          feedback: r.comments.slice(0, 2).map((c) => c.message.slice(0, 120)),
-        })),
+          feedback,
+        }),
+      ),
     );
   }
   let checking = false;
@@ -253,6 +255,9 @@ export async function production(
           ...context,
           policies: await work.rules.context(),
           audience,
+          youtube: await youtubeResearch(
+            db.local ? undefined : configuration().YOUTUBE_API_KEY,
+          ),
           scenes: await lineup(db, s.count),
           locations,
           staffReports: await work.memos(),

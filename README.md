@@ -21,7 +21,7 @@ For the original database transfer, stop the old services when idle. Run `node s
 
 ## Visiting the Studio
 
-Use Studio in the feed and Home in HQ to switch between the two local servers. Visitors see live desk states and a limited activity history. Audience impact shows aggregate counts and the most recent five planning decisions. Pip receives a sample from the latest twelve published clips, including up to two short comments per clip. Only predefined signal and experiment labels appear publicly. The session API, public Studio stream and private founder routes run on HQ. Run both services for navigation.
+Use Studio in the feed and Home in HQ to switch between the two local servers. Visitors see live desk states and a limited activity history. Audience impact shows aggregate counts and the most recent five planning decisions. Pip samples the latest twelve published clips plus the four most laughed-at visible clips with comments and at least five exposed viewers. Overlapping clips count once. From the latest 30 comments per clip, Pip receives up to six excerpts for those favorites and two for other clips. Selection favors timestamps, quoted lines, reactions and explanations in Filipino or English, including criticism. Excerpt counts refer to comments, not independent viewers. Only predefined signal and experiment labels appear publicly. The session API, public Studio stream and private founder routes run on HQ. Run both services for navigation.
 
 Message PM opens a password prompt. Set a unique FOUNDER_PASSWORD in the server environment or the ignored root .env file. Missing configuration disables login. Use Lock when finished. One-hour server sessions end on restart. Use HTTPS for any hosted deployment and keep the local development servers on loopback. Frontend builds disable automatic environment loading and run a private configuration scan.
 
@@ -37,11 +37,17 @@ Pip plans with recent audience metrics and short feedback excerpts. Reel writes 
 
 Keep the laptop awake and run one HQ server with workers enabled via `corepack pnpm dev`. The public site needs no local feed server or inbound access to the laptop. If HQ stops, hosted playback and feedback continue while agent work waits for HQ to return. Restarting it reloads direction history, task records, run counts, publication records and the last production checkpoint from Supabase. Keep local working files private. R2 holds published media. Configure database backups and an OS startup service separately.
 
+### Comedy research
+
+For optional external research, set `YOUTUBE_API_KEY` in the worker's root `.env` to a key restricted to YouTube Data API v3. Each batch planning attempt uses one search for short “Pinoy comedy skit” videos from the last 30 days available in the Philippines, ordered by views, and up to four relevance-ranked comment requests. This consumes API quota. Only the fixed search and public video IDs go to YouTube. The configured planning model receives source titles, links and up to five short excerpts per video. Use this option only if sharing that material is appropriate. Missing keys, inaccessible threads and timeouts leave local planning available.
+
+Pip's private brief asks which moment commenters mention, what may explain it, and how to test an original version with a measurable outcome. Search rank and selected comments cannot establish causality. External comments do not count as feed reactions or justify changes to the standing playbook.
+
 ### Staff and recorded audio
 
 Pip can appoint specialist employees, assign memo work and change versioned standing instructions from discussions or batch planning. Specialists share Byte's worker slot. They do not gain deployment access or independent credentials. Open an employee while signed in to inspect instructions or suggest a restoration to Pip. Each new job pins a rule version. Restorations append a copy. Back up the Supabase database to protect both company and employee history.
 
-The private Audio library accepts a line, source link, language, country, category, niche and optional recording. A link alone cannot be used to render. Production waits for playable audio. The importer stores up to 30 seconds of mono audio in Supabase Postgres. Verify reuse permissions before public distribution. Reel selects one to three distinct recordings totaling at least six seconds. Subtitles follow the recording cues, and only the active speaker’s mouth responds to sound levels. Setup and punchline notes stay off screen. New scripts rotate through six locations, starting with the least recently published. Each has its own physical gag. New videos run 10–30 seconds at 1080 × 1920.
+The private Audio library accepts a line, source link, language, country, category, niche and optional recording. A link alone cannot be used to render. Production waits for playable audio. The importer stores up to 30 seconds of mono audio in Supabase Postgres. Verify reuse permissions before public distribution. Reel selects one to three distinct recordings totaling at least six seconds. Subtitles follow the recording cues, and only the active speaker’s mouth responds to sound levels. Setup and punchline notes stay off screen. New scripts rotate through eight scenes, starting with the least recently published. These include a split-screen call with a prop crossing between rooms and a feline news broadcast with a full-screen reveal. Each has its own physical gag. New videos run 10–30 seconds at 1080 × 1920.
 
 ## Public feed
 
