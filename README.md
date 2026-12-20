@@ -13,9 +13,9 @@ The shared contracts live in packages/core. The local servers and Vercel functio
 
 ## Vercel and Supabase
 
-Import the repository root with the Vite preset. The root vercel.json sets the build command and output directory. Set DATABASE_URL and R2_PUBLIC_URL as server environment variables. Keep founder credentials, model access and R2 write keys on the worker machine. Keep previews separate from production data. Run `corepack pnpm build:vercel` and `node tests/vercel.mjs` to check the hosted UI locally.
+Import the repository root with the Vite preset. The root vercel.json sets the build command and output directory. Set DATABASE_URL, R2_PUBLIC_URL and FOUNDER_PASSWORD in Vercel production. Keep model access and R2 write keys on the worker machine. Keep previews separate from production data. Run `corepack pnpm build:vercel` and `node tests/vercel.mjs` to check the hosted UI locally.
 
-The feed at / saves reactions, comments and watch events through /api/feed. The media endpoint resolves published object keys against R2_PUBLIC_URL on each request. Redeploy after changing Vercel settings. The read-only office at /studio/ polls a sanitized activity snapshot. It indicates a lost connection after 90 seconds without a heartbeat. The founder inbox and workers run on the local HQ server.
+The feed at / saves reactions, comments and watch events through /api/feed. The media endpoint resolves published object keys against R2_PUBLIC_URL on each request. Redeploy after changing Vercel settings. The public office at /studio/ polls a sanitized activity snapshot. Message PM unlocks the private inbox, company direction and batch controls. It indicates a lost connection after 90 seconds without a heartbeat. Messages persist in Supabase until the laptop worker picks them up. Audio imports, screening, and worker diagnostics stay local. Use Lock to revoke the one-hour hosted session.
 
 For the original database transfer, stop the old services when idle. Run `node server/import-studio.ts` before installing the schema to rehearse and roll back. Apply the migration, then run `node server/import-studio.ts --apply` once before starting HQ. This reads .data/hq.sqlite without modifying it, rejects populated targets and commits the import as a single transaction. Keep a private backup. Fresh installations without legacy records only need the schema migration.
 

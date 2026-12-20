@@ -3,7 +3,7 @@ export function pollVisible(
   url: string,
   interval: number,
   receive: (body: unknown, response: Response) => void,
-  failed: () => void,
+  failed: (status?: number) => void,
 ) {
   let timer: number | undefined;
   let active: AbortController | undefined;
@@ -20,7 +20,10 @@ export function pollVisible(
     const timeout = window.setTimeout(() => request.abort(), 12000);
     try {
       const response = await fetch(url, { signal: request.signal });
-      if (!response.ok) throw Error("Refresh failed");
+      if (!response.ok) {
+        if (active === request) failed(response.status);
+        return;
+      }
       const body: unknown = await response.json();
       if (active === request) receive(body, response);
     } catch {

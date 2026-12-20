@@ -5,6 +5,10 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import session from "../api/session.mjs";
+import inbox from "../api/inbox.mjs";
+import productionApi from "../api/production.mjs";
+import { openInbox } from "../server/store.ts";
 import studio from "../api/studio.mjs";
 import feed from "../api/feed.mjs";
 import media from "../api/media/[file].mjs";
@@ -19,6 +23,8 @@ for (const id of ["deep", "orbit"])
   await catalogDb.registerUpload(id, id + ".mp4");
 catalogDb.close();
 const floor = await production(process.env.HQ_DB);
+const worker = await openInbox(process.env.HQ_DB);
+process.env.FOUNDER_PASSWORD = crypto.randomUUID();
 const base = "http://127.0.0.1:4796";
 const server = await preview({
   root: "apps/feed",
@@ -53,12 +59,17 @@ try {
       });
     const request = new Request(url, {
       method: r.method(),
-      headers: r.headers(),
+      headers: await r.allHeaders(),
       body: r.postData(),
     });
-    const response = await (url.pathname === "/api/feed" ? feed : media).fetch(
-      request,
-    );
+    const endpoint =
+      {
+        "/api/feed": feed,
+        "/api/session": session,
+        "/api/inbox": inbox,
+        "/api/production": productionApi,
+      }[url.pathname] ?? media;
+    const response = await endpoint.fetch(request);
     if (url.pathname.startsWith("/api/media/") && response.status === 307) {
       assert.equal(
         response.headers.get("location"),
@@ -137,12 +148,93 @@ try {
   tasks = [];
   await refresh();
   await page.getByText(/LIVE ACTIVITY/).waitFor({ state: "attached" });
-  assert.equal(await page.getByText("Message PM").count(), 0);
   assert(!calls.has("/api/inbox"));
+  assert.equal(
+    (await inbox.fetch(new Request(base + "/api/inbox"))).status,
+    401,
+  );
+  assert.equal(
+    (
+      await productionApi.fetch(
+        new Request(base + "/api/production", { method: "POST" }),
+      )
+    ).status,
+    401,
+  );
+  await page.getByText("Message PM").click();
+  const password = page.getByLabel("Founder password");
+  await password.fill("wrong");
+  await page.getByText("Unlock Pip").click();
+  await page.getByText("Incorrect password.").waitFor();
+  await password.fill(process.env.FOUNDER_PASSWORD);
+  await page.getByText("Unlock Pip").click();
+  await page.getByLabel("Founder request").waitFor();
+  await page.getByText("Company direction & production").click();
+  await page
+    .getByLabel("Company direction", { exact: true })
+    .fill("Make a short skit about surprise guests");
+  await page.getByRole("button", { name: "Save direction" }).click();
+  await page.getByText("Saved", { exact: true }).waitFor();
+  assert.equal(
+    (await floor.history())[0].message,
+    "Make a short skit about surprise guests",
+  );
+  online = false;
+  await refresh();
+  await page.getByText(/Messages wait for Pip/).waitFor();
+  await page.getByLabel("Founder request").fill("Test an offline idea");
+  await page.getByRole("button", { name: "Start discussion" }).click();
+  await page.getByText("Queued for Pip").waitFor();
+  const [row] = await worker.list();
+  assert(row.thread.pending);
+  assert.equal(
+    (await worker.work.list()).find((t) => t.id === row.thread.pending).state,
+    "queued",
+  );
+  await worker.ask(
+    row.id,
+    async () => ({
+      ...row.thread.reply,
+      question: "Which setting?",
+      choices: ["Office", "Store"],
+    }),
+    () => {},
+  );
+  online = true;
+  await refresh();
+  await page.getByRole("button", { name: "Store", exact: true }).click();
+  await page.getByText(/Pip is reviewing/).waitFor();
+  assert.equal((await worker.list())[0].thread.turns[0].answer, "Store");
+  const token = (await page.context().cookies()).find(
+    (c) => c.name === "__Host-slopskits",
+  );
+  assert(token?.secure && token.httpOnly && token.sameSite === "Strict");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  const locked = page.waitForResponse(
+    (r) =>
+      r.url() === base + "/api/session" && r.request().method() === "DELETE",
+  );
+  await page.getByRole("button", { name: "Lock", exact: true }).click();
+  assert.equal((await locked).status(), 204);
+  assert.equal(
+    (
+      await inbox.fetch(
+        new Request(base + "/api/inbox", {
+          headers: { cookie: token.name + "=" + token.value },
+        }),
+      )
+    ).status,
+    401,
+  );
+  await page.getByLabel("Founder request").waitFor({ state: "detached" });
+  console.log(
+    "Hosted founder sign-in, direction, offline message, answer and logout passed",
+  );
   await page.getByText("Home", { exact: true }).click();
   await page.waitForURL(base + "/");
   console.log("Hosted feed, vote, public Studio and navigation passed");
 } finally {
+  worker.close();
   floor.close();
   await browser.close();
   await server.close();

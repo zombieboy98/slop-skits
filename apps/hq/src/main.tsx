@@ -66,7 +66,9 @@ function App() {
   const [audience, report] = useState<Impact>();
   const [panel, showImpact] = useState(false);
   const [time, setTime] = useState("--:--");
+  const [synced, inboxReady] = useState(false);
   function resetPrivate() {
+    inboxReady(false);
     setRules([]);
     unlock(false);
     talk(false);
@@ -181,7 +183,7 @@ function App() {
           detail: "Specialist reporting to Pip. Shares Byte’s worker slot.",
         })),
       );
-      if (!founder) {
+      if (!founder || hosted) {
         setJobs(d.tasks);
         setBudget("Public activity · private briefs hidden");
         connect(online);
@@ -210,6 +212,30 @@ function App() {
   }, [founder]);
   useEffect(() => {
     if (!founder) return;
+    if (hosted) {
+      const privateData = snapshot.pick({
+        inbox: true,
+        directions: true,
+        production: true,
+        audioReady: true,
+      });
+      return pollVisible(
+        "/api/inbox",
+        4000,
+        (body) => {
+          const data = privateData.parse(body);
+          setAudioReady(data.audioReady);
+          setCampaign(data.production);
+          setHistory(data.directions);
+          update(data.inbox);
+          inboxReady(true);
+        },
+        (status) => {
+          inboxReady(false);
+          if (status === 401 || status === 403) resetPrivate();
+        },
+      );
+    }
     const events = new EventSource("/api/inbox");
     events.onmessage = (e) => {
       const data = snapshot.parse(JSON.parse(String(e.data)));
@@ -237,9 +263,14 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: draft, guided }),
       });
+      if (hosted && res.status === 401) {
+        resetPrivate();
+        promptLogin(true);
+        return;
+      }
       if (!res.ok) throw Error();
       edit("");
-      set("Discussion started");
+      set(hosted && !guided ? "Queued for Pip" : "Discussion started");
     } catch {
       set("Could not save. Try again.");
     }
@@ -271,15 +302,17 @@ function App() {
         </button>
         {founder && (
           <>
-            <button
-              onClick={() => {
-                select(undefined);
-                showImpact(false);
-                show(true);
-              }}
-            >
-              <Clapperboard size={17} /> Screening room
-            </button>
+            {!hosted && (
+              <button
+                onClick={() => {
+                  select(undefined);
+                  showImpact(false);
+                  show(true);
+                }}
+              >
+                <Clapperboard size={17} /> Screening room
+              </button>
+            )}
             <button onClick={message}>
               <Tray size={17} /> Inbox{" "}
               <b>
@@ -330,7 +363,7 @@ function App() {
               : "RECONNECTING"}
         </small>
         <h1>Studio floor</h1>
-        {founder && <Readiness connected={connected} />}
+        {founder && !hosted && <Readiness connected={connected} />}
       </section>
       <div className="world" ref={el}>
         {staff.map((p) => {
@@ -377,11 +410,9 @@ function App() {
         <span>
           <MousePointer2 size={16} /> Click a desk · Drag to orbit
         </span>
-        {!hosted && (
-          <button className="cta" onClick={message}>
-            <MessagesSquare size={18} /> Message PM
-          </button>
-        )}
+        <button className="cta" onClick={message}>
+          <MessagesSquare size={18} /> Message PM
+        </button>
         <nav>
           <button
             aria-label="Zoom out"
@@ -421,14 +452,14 @@ function App() {
           <p>{person.detail}</p>
           {founder && chat ? (
             <>
-              <Sounds />
+              {!hosted && <Sounds />}
               <details className="direction-toggle">
                 <summary>Company direction & production</summary>
                 <Direction
                   audioReady={audioReady}
                   history={history}
                   current={campaign}
-                  connected={connected}
+                  connected={hosted ? synced : connected}
                 />
               </details>
               <h3>Brainstorm with Pip</h3>
@@ -441,9 +472,17 @@ function App() {
                 Guided interview · no PM calls
               </label>
               <p>
-                {connected ? "Local sync connected" : "Reconnecting…"} · Pip
-                decides what to prioritize and queues accepted work. Suggestions
-                do not launch a public batch.
+                {hosted
+                  ? !synced
+                    ? "Syncing private inbox…"
+                    : connected
+                      ? "Pip connected"
+                      : "Studio offline. Messages wait for Pip to reconnect."
+                  : connected
+                    ? "Local sync connected"
+                    : "Reconnecting…"}{" "}
+                · Pip decides what to prioritize and queues accepted work.
+                Suggestions do not launch a public batch.
               </p>
               <form
                 onSubmit={(e) => {
@@ -476,7 +515,7 @@ function App() {
             </>
           ) : (
             <>
-              {founder && person.name !== "Pip" && (
+              {founder && !hosted && person.name !== "Pip" && (
                 <details className="direction-toggle">
                   <summary>Standing instructions & history</summary>
                   {rules
@@ -511,13 +550,9 @@ function App() {
                 </details>
               )}
               <Terminal person={person} tasks={jobs} connected={connected} />
-              {!hosted && (
-                <button className="cta" onClick={message}>
-                  {person === pm
-                    ? "Open founder inbox"
-                    : "Request work via Pip"}
-                </button>
-              )}
+              <button className="cta" onClick={message}>
+                {person === pm ? "Open founder inbox" : "Request work via Pip"}
+              </button>
             </>
           )}
         </aside>

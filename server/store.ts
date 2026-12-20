@@ -1,6 +1,6 @@
 import { meter } from "./tokens.ts";
 import { openWork } from "./work.ts";
-import { database } from "./database.ts";
+import { database, type Store } from "./database.ts";
 import {
   inbox,
   submission,
@@ -18,6 +18,19 @@ function initial(message: string): Discussion {
     approved: false,
     pending: null,
   };
+}
+const query =
+  "SELECT r.id,r.message,r.created,d.revision,d.data FROM slopskits.requests r JOIN slopskits.discussions d ON r.id=d.id";
+function read(rows: Awaited<ReturnType<ReturnType<Store["prepare"]>["all"]>>) {
+  return inbox.parse(
+    rows.map((r) => ({
+      ...r,
+      thread: discussion.parse(JSON.parse(String(r.data))),
+    })),
+  );
+}
+export async function readInbox(db: Store) {
+  return read(await db.prepare(query + " ORDER BY r.id DESC LIMIT 100").all());
 }
 export async function openInbox(path?: string) {
   const db = await database(path);
@@ -37,18 +50,6 @@ export async function openInbox(path?: string) {
       row.id ?? null,
       JSON.stringify(initial(String(row.message))),
     );
-  const query =
-    "SELECT r.id,r.message,r.created,d.revision,d.data FROM slopskits.requests r JOIN slopskits.discussions d ON r.id=d.id";
-  function read(
-    rows: Awaited<ReturnType<ReturnType<typeof db.prepare>["all"]>>,
-  ) {
-    return inbox.parse(
-      rows.map((r) => ({
-        ...r,
-        thread: discussion.parse(JSON.parse(String(r.data))),
-      })),
-    );
-  }
   async function save(id: number, thread: Discussion) {
     await db
       .prepare(
@@ -64,11 +65,21 @@ export async function openInbox(path?: string) {
     }
     thread.approved = true;
   }
+  async function enqueue(id: number, thread: Discussion) {
+    if (thread.approved || thread.pending) return;
+    const row = await db
+      .prepare("SELECT message FROM slopskits.requests WHERE id=?")
+      .get(id);
+    thread.pending = await work.queue(
+      "Pip",
+      "Clarify brief #" + id + " · " + String(row?.message).slice(0, 95),
+    );
+  }
   const atomic = async <T>(fn: () => Promise<T>) => await db.atomic(fn);
   return {
     work,
     tokens: meter(db),
-    async add(input: unknown) {
+    async add(input: unknown, schedule = false) {
       return await atomic(async () => {
         const { message } = submission.parse(input);
         const id = Number(
@@ -80,11 +91,13 @@ export async function openInbox(path?: string) {
               .run(message, Date.now())
           ).lastInsertRowid,
         );
-        await create.run(id, JSON.stringify(initial(message)));
+        const thread = initial(message);
+        if (schedule) await enqueue(id, thread);
+        await create.run(id, JSON.stringify(thread));
         return id;
       });
     },
-    async act(input: unknown) {
+    async act(input: unknown, schedule = false) {
       return await atomic(async () => {
         const { id, revision, answer, approve } = action.parse(input);
         const row = read(
@@ -118,6 +131,7 @@ export async function openInbox(path?: string) {
           thread.reply = fallback(row.message, thread.turns);
           thread.source = "local";
         }
+        if (schedule) await enqueue(id, thread);
         await save(id, thread);
         return id;
       });
@@ -132,10 +146,7 @@ export async function openInbox(path?: string) {
             .all(id),
         )[0];
         if (!r || r.thread.approved || r.thread.pending) return;
-        r.thread.pending = await work.queue(
-          "Pip",
-          "Clarify brief #" + id + " · " + r.message.slice(0, 95),
-        );
+        await enqueue(id, r.thread);
         await save(id, r.thread);
       });
     },
@@ -228,9 +239,7 @@ export async function openInbox(path?: string) {
           : `UPDATE slopskits.discussions SET data=jsonb_set(data::jsonb,'{pending}','null')::text,revision=revision+1 WHERE (data::jsonb->>'pending')::int IN (SELECT id FROM slopskits.work WHERE state='interrupted')`,
       );
 
-      return read(
-        await db.prepare(query + " ORDER BY r.id DESC LIMIT 100").all(),
-      );
+      return readInbox(db);
     },
     close() {
       db.close();

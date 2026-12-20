@@ -13,6 +13,9 @@ await build({
     emptyOutDir: true,
     rollupOptions: {
       input: {
+        inbox: "server/hosted/inbox.ts",
+        session: "server/hosted/session.ts",
+        production: "server/hosted/production.ts",
         feed: "server/hosted/feed.ts",
         studio: "server/hosted/studio.ts",
         media: "server/hosted/media.ts",
