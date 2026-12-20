@@ -43,7 +43,6 @@ export function release(
   databaseUrl: string | undefined,
   base?: string,
 ) {
-  const target = migrationTarget(databaseUrl);
   const git = (...args: string[]) => run("git", args);
   const sha = git("rev-parse", "HEAD");
   function verify() {
@@ -69,20 +68,45 @@ export function release(
     throw Error("Remote main changed");
   verify();
   const ref = sha + ":refs/heads/main";
-  const env = { SLOPSKITS_RELEASE_SHA: sha };
+  const env = {
+    SLOPSKITS_RELEASE_SHA: sha,
+    GIT_CONFIG_COUNT: "2",
+    GIT_CONFIG_KEY_0: "http.postBuffer",
+    GIT_CONFIG_VALUE_0: "16777216",
+    GIT_CONFIG_KEY_1: "http.version",
+    GIT_CONFIG_VALUE_1: "HTTP/1.1",
+  };
   run("git", ["push", "--dry-run", "origin", ref], env);
-  const migrate = [
-    "pnpm",
-    "exec",
-    "supabase",
-    "db",
-    "push",
-    "--remote=" + target.remote,
-    "--skip-vault",
-  ];
-  run("corepack", [...migrate, "--dry-run"], target.env);
-  verify();
-  run("corepack", [...migrate, "--yes"], target.env);
+  const migrations = git(
+    "ls-tree",
+    "-r",
+    "--name-only",
+    sha,
+    "--",
+    "supabase/migrations",
+  );
+  if (
+    migrations
+      .split("\n")
+      .some((path) => path && path !== "supabase/migrations/.gitkeep")
+  ) {
+    const target = migrationTarget(databaseUrl);
+    const migrate = [
+      "pnpm",
+      "exec",
+      "supabase",
+      "db",
+      "push",
+      "--remote=" + target.remote,
+      "--skip-vault",
+    ];
+    run("corepack", [...migrate, "--dry-run"], target.env);
+    verify();
+    run("corepack", [...migrate, "--yes"], target.env);
+    verify();
+  } else {
+    console.log("No migration files in the checked commit.");
+  }
   verify();
   run("git", ["push", "origin", ref], env);
   if (

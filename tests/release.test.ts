@@ -29,6 +29,10 @@ function fixture(failure = "") {
   const steps: string[] = [];
   function run(program: string, args: string[]) {
     if (args[0] === "ls-remote") return failure === "verify" ? "other" : "abc";
+    if (args[0] === "ls-tree")
+      return failure === "empty"
+        ? "supabase/migrations/.gitkeep"
+        : "supabase/migrations/20261220000000_initial.sql";
     if (args[0] === "branch") return "main";
     if (args[0] === "rev-parse") return "abc";
     if (args[0] === "status")
@@ -82,4 +86,16 @@ for (const failure of [
 await test("a push without a matching remote commit cannot complete", () => {
   const { run } = fixture("verify");
   assert.throws(() => release(run, project), /verification failed/);
+});
+
+await test("an empty migrations directory does not require a database connection", () => {
+  const { run, steps } = fixture("empty");
+  release(run, undefined);
+  assert.deepEqual(steps, [
+    "check",
+    "tests/office.mjs",
+    "tests/feed.mjs",
+    "preflight",
+    "push",
+  ]);
 });

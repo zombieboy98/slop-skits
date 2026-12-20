@@ -37,7 +37,6 @@ export async function deliveryBase(root = process.cwd()) {
 
 async function publish(cwd: string, base: string) {
   const database = configuration().DATABASE_URL;
-  if (!database) throw Error("Missing database configuration");
   await exec(process.execPath, [resolve("server/release.ts")], {
     cwd,
     timeout: 600000,
