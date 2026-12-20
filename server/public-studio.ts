@@ -21,7 +21,7 @@ export function publicJob(t: Task): Task {
     title = "Write batch scripts";
   if (t.agent === "Reel" && t.title.startsWith("Render and publish · "))
     title = "Render and publish a skit";
-  if (t.agent === "Byte") {
+  if (t.agent === "Byte" && kind === "Development") {
     if (/\becho\b/i.test(t.title)) title = "Echo’s Studio workspace";
     else if (/\baudio\b/i.test(t.title)) title = "Audio library and discovery";
     else if (/\b(zzz|blocked)\b/i.test(t.title))
