@@ -8,7 +8,9 @@ import {
   productionStatus,
   versions,
 } from "../packages/core/src/production.ts";
-export const state = direction.extend({
+// Older saved campaigns contain editorial revisions and corrections.
+// Strip obsolete checkpoint fields while keeping new direction commands strict.
+export const state = direction.strip().extend({
   version: z.number().int().positive(),
   auditId: z.number().nullable().default(null),
   paused: z.boolean(),

@@ -125,7 +125,9 @@ await test("failed upload stays off feed and retry uses the same key. Daily batc
   await studio.tick();
   assert.equal((await studio.audienceImpact()).decisions.length, 0);
   const first = await database(file);
-  await first.exec("UPDATE production SET data=json_set(data,'$.nextRun',1)");
+  await first.exec(
+    "UPDATE production SET data=json_set(data,'$.nextRun',1,'$.revisions',0,'$.corrections',json('[]'))",
+  );
   first.close();
   for (let n = 0; n < 2; n++) await studio.tick();
   const upload = io.publish;
