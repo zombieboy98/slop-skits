@@ -14,6 +14,8 @@ export function connection() {
     max: 3,
     idle_timeout: 20,
     connect_timeout: 12,
+    query_timeout: 15,
+    cancel_timeout: 5,
   }));
 }
 type Value = string | number | null | Uint8Array | bigint;
