@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { pollVisible } from "../../../packages/core/src/poll.ts";
 import {
   policies,
   roster,
@@ -122,6 +123,7 @@ function App() {
   const scene = useRef<ReturnType<typeof mount> | null>(null);
   const [person, select] = useState<Employee>();
   const [rows, update] = useState<Inbox>([]);
+  const [offline, stale] = useState(false);
   const [connected, connect] = useState(false);
   const [error, fail] = useState(false);
   const [draft, edit] = useState("");
@@ -185,36 +187,20 @@ function App() {
         connect(online);
       }
     }
-    if (hosted) {
-      const controller = new AbortController();
-      let timer: number | undefined;
-      async function poll() {
-        try {
-          if (!document.hidden) {
-            const res = await fetch("/api/studio", {
-              signal: controller.signal,
-            });
-            if (!res.ok) throw Error();
-            receive(
-              await res.json(),
-              res.headers.get("X-Studio-Online") === "true",
-            );
-          }
-        } catch {
-          if (!controller.signal.aborted) connect(false);
-        } finally {
-          if (!controller.signal.aborted)
-            timer = window.setTimeout(() => {
-              void poll();
-            }, 8000);
-        }
-      }
-      void poll();
-      return () => {
-        controller.abort();
-        clearTimeout(timer);
-      };
-    }
+    if (hosted)
+      return pollVisible(
+        "/api/studio",
+        8000,
+        (body, response) => {
+          const online = response.headers.get("X-Studio-Online") === "true";
+          stale(!online);
+          receive(body, online);
+        },
+        () => {
+          stale(false);
+          connect(false);
+        },
+      );
     const events = new EventSource("/api/studio");
     events.onmessage = (e) => receive(JSON.parse(String(e.data)), true);
     events.onerror = () => {
@@ -326,12 +312,22 @@ function App() {
         members={[...staff, ...team]}
         jobs={jobs}
         inspect={inspect}
-        budget={connected ? budget : "Reconnecting…"}
+        budget={
+          connected
+            ? budget
+            : offline
+              ? "Studio offline · Last known activity"
+              : "Reconnecting…"
+        }
       />
       <section>
         <small>
           FLOOR 01 &nbsp; / &nbsp;{" "}
-          {connected ? "LIVE ACTIVITY" : "RECONNECTING"}
+          {connected
+            ? "LIVE ACTIVITY"
+            : offline
+              ? "STUDIO OFFLINE"
+              : "RECONNECTING"}
         </small>
         <h1>Studio floor</h1>
         {founder && <Readiness connected={connected} />}

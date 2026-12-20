@@ -1,8 +1,8 @@
-import type { Clip, Tab } from "../../../packages/core/src/catalog.ts";
+import type { Tab } from "../../../packages/core/src/catalog.ts";
 import { send } from "./clips";
 export function observe(
   video: HTMLVideoElement,
-  clip: Clip,
+  id: string,
   tab: Tab,
   select: () => void,
 ) {
@@ -23,7 +23,7 @@ export function observe(
     if (watched > 0.001)
       void send({
         type: "view",
-        id: clip.id,
+        id,
         tab,
         exposure: crypto.randomUUID(),
         watched: Math.round(watched * 1000),

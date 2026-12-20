@@ -1,5 +1,12 @@
 /// <reference types="vite/client" />
-import { useEffect, useRef, useState } from "react";
+import { pollVisible } from "../../../packages/core/src/poll.ts";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   ListVideo,
@@ -59,12 +66,13 @@ function Skit({
   const [status, set] = useState("");
   const [saving, busy] = useState(false);
   const [vote, choose] = useState(() => guest.read(clip.id));
+  const select = useEffectEvent(() => focus(index));
   useEffect(() => {
     if (!media.current) return;
-    const watcher = observe(media.current, clip, tab, () => focus(index));
+    const watcher = observe(media.current, clip.id, tab, select);
     control.current = watcher;
     return () => watcher.dispose();
-  }, [clip, index, tab, focus]);
+  }, [clip.id, tab]);
   useEffect(() => {
     control.current?.feedback(browsing);
   }, [browsing]);
@@ -265,24 +273,49 @@ function Feed() {
   const [muted, mute] = useState(true);
   const [version, bump] = useState(0);
   const list = useRef<HTMLElement>(null);
-  useEffect(() => {
-    let alive = true;
-    fetch("/api/feed")
-      .then((res) => res.json())
-      .then((data: unknown) => {
-        if (alive) {
-          load(rank(publicClip.array().parse(data), tab));
-          focus(0);
-        }
-      })
-      .catch(() => {
-        if (alive) fail(true);
+  const reposition = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (reposition.current !== null && list.current) {
+      list.current.scrollTo({
+        top: reposition.current * list.current.clientHeight,
+        behavior: "instant",
       });
-    return () => {
-      alive = false;
-    };
-  }, [tab, version]);
+    }
+    reposition.current = null;
+  }, [clips]);
+  const receive = useEffectEvent((data: unknown) => {
+    const ranked = rank(publicClip.array().parse(data), tab);
+    // Keep the watched portion stable and update the upcoming queue in rank order.
+    const remaining = new Map(ranked.map((c) => [c.id, c]));
+    const prefix: Clip[] = [];
+    for (const old of clips?.slice(0, current + 1) ?? []) {
+      const fresh = remaining.get(old.id);
+      if (fresh) {
+        prefix.push(fresh);
+        remaining.delete(old.id);
+      }
+    }
+    const next = [...prefix, ...remaining.values()];
+    const selected = clips?.[current];
+    const index = selected ? next.findIndex((c) => c.id === selected.id) : 0;
+    const target =
+      index < 0 ? Math.max(0, Math.min(prefix.length, next.length - 1)) : index;
+    if (target !== current) {
+      reposition.current = target;
+      focus(target);
+    }
+    fail(false);
+    load(next);
+  });
+  const unavailable = useEffectEvent(() => {
+    if (!clips) fail(true);
+  });
+  useEffect(
+    () => pollVisible("/api/feed", 30000, receive, unavailable),
+    [tab, version],
+  );
   function switchTo(next: Tab) {
+    focus(0);
     load(undefined);
     fail(false);
     change(next);
