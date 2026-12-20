@@ -45,6 +45,7 @@ try {
   page.setDefaultTimeout(12000);
   const calls = new Set();
   let online = true;
+  let lostSave = false;
   let tasks = [];
   const refresh = () =>
     page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -70,6 +71,15 @@ try {
         "/api/production": productionApi,
       }[url.pathname] ?? media;
     const response = await endpoint.fetch(request);
+    if (
+      !lostSave &&
+      url.pathname === "/api/inbox" &&
+      r.method() === "POST" &&
+      response.status === 201
+    ) {
+      lostSave = true;
+      return route.fulfill({ status: 503 });
+    }
     if (url.pathname.startsWith("/api/media/") && response.status === 307) {
       assert.equal(
         response.headers.get("location"),
@@ -185,6 +195,8 @@ try {
   await page.getByLabel("Founder request").fill("Test an offline idea");
   await page.getByRole("button", { name: "Start discussion" }).click();
   await page.getByText("Queued for Pip").waitFor();
+  assert(lostSave);
+  assert.equal((await worker.list()).length, 1);
   const [row] = await worker.list();
   assert(row.thread.pending);
   assert.equal(

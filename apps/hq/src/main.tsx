@@ -262,20 +262,30 @@ function App() {
     };
     return () => events.close();
   }, [founder]);
+  const saving = status === "Saving…" || status === "Retrying save…";
   async function submit() {
     set("Saving…");
     try {
       if (submissionKey.current?.message !== draft)
         submissionKey.current = { message: draft, token: crypto.randomUUID() };
-      const res = await fetch("/api/inbox", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: draft,
-          guided,
-          ...(hosted ? { token: submissionKey.current.token } : {}),
-        }),
+      const body = JSON.stringify({
+        message: draft,
+        guided,
+        ...(hosted ? { token: submissionKey.current.token } : {}),
       });
+      const send = () =>
+        fetch("/api/inbox", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+          signal: AbortSignal.timeout(16000),
+        });
+      let res = await send().catch(() => null);
+      if (hosted && (!res || res.status >= 500)) {
+        set("Retrying save…");
+        res = await send();
+      }
+      if (!res) throw Error();
       if (hosted && (res.status === 401 || res.status === 403)) {
         resetPrivate(true);
         promptLogin(true);
@@ -509,16 +519,13 @@ function App() {
                   placeholder="What should we explore?"
                   value={draft}
                   maxLength={2000}
-                  disabled={status === "Saving…"}
+                  disabled={saving}
                   onChange={(e) => {
                     edit(e.target.value);
                     set("");
                   }}
                 />
-                <button
-                  className="cta"
-                  disabled={!draft.trim() || status === "Saving…"}
-                >
+                <button className="cta" disabled={!draft.trim() || saving}>
                   <Send size={16} /> Start discussion
                 </button>
               </form>

@@ -45,7 +45,7 @@ export function Brief({
             : reply.question
               ? "Needs input"
               : thread.source === "codex"
-                ? "Deferred"
+                ? "Pip replied"
                 : "Guided plan"}
       </small>
       <p>{message}</p>
