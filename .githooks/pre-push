@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+while read -r source sha target previous; do
+  if [ "$target" = refs/heads/main ]; then
+    if [ "$1" != origin ] || [ "$sha" != "${SLOPSKITS_RELEASE_SHA:-}" ] || [ "$source" = "(delete)" ]; then
+      echo 'Production pushes require corepack pnpm release.' >&2
+      exit 1
+    fi
+  fi
+done

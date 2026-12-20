@@ -1,0 +1,134 @@
+.screening {
+  width: min(510px, calc(100vw - 24px));
+}
+.screening .library-item {
+  width: 100%;
+  margin: 10px 0;
+  text-align: left;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.library-item div,
+.fields {
+  min-width: 0;
+}
+.library-item strong {
+  font-size: 18px;
+  margin: 4px 0;
+  letter-spacing: -0.4px;
+  display: block;
+}
+.library-item svg {
+  flex: none;
+  color: #ffd077;
+}
+.screening .row,
+.review-top {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.review-top {
+  margin-top: 20px;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 20px;
+}
+.screening .preview {
+  width: 42%;
+  position: relative;
+  flex: none;
+}
+.screening video {
+  width: 100%;
+  border-radius: 12px;
+  display: block;
+  aspect-ratio: 9/16;
+  background: black;
+}
+.preview strong {
+  position: absolute;
+  top: 12%;
+  left: 5%;
+  width: 90%;
+  display: block;
+  text-align: center;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-shadow: 0 1px 5px black;
+  pointer-events: none;
+}
+.fields {
+  flex: 1;
+}
+.fields label {
+  display: block;
+  text-transform: capitalize;
+  color: #c9c4d3;
+  font-size: 13px;
+}
+.fields input {
+  font: inherit;
+  background: #11111d;
+  border: 1px solid #414051;
+  color: white;
+  border-radius: 7px;
+  padding: 10px;
+  width: 100%;
+  margin: 4px 0 8px;
+}
+.screening textarea {
+  margin: 12px 0;
+  min-height: 88px;
+}
+.screening [aria-pressed="true"] {
+  background: #9df3ce;
+  color: #182034;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+.metrics div {
+  padding: 10px;
+  background: #10101c;
+  font-size: 11px;
+  color: #ccc;
+  border-radius: 8px;
+}
+.metrics strong {
+  font-size: 18px;
+  color: white;
+  margin-top: 4px;
+}
+@media (max-width: 560px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  header button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  header strong {
+    font-size: 0;
+  }
+  header strong b {
+    display: none;
+  }
+  .screening {
+    padding: 16px;
+  }
+  .review-top {
+    gap: 10px;
+  }
+}
+.filter {
+  color: white;
+  background: #10101c;
+  border: 1px solid #484655;
+  font: inherit;
+  padding: 12px;
+  width: 100%;
+  border-radius: 10px;
+}

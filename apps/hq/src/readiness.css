@@ -1,0 +1,77 @@
+.studio-light,
+.readiness {
+  pointer-events: auto;
+  background: #1c1b2c;
+  color: #faf7ff;
+  border: 1px solid #ffffff24;
+  box-shadow: 0 6px 18px #11101e40;
+}
+.studio-light {
+  padding: 7px 11px;
+  font-size: 13px;
+  border-radius: 20px;
+  margin-top: 9px;
+}
+.lamp {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  color: #aeb0c7;
+  background: currentColor;
+  box-shadow: 0 0 9px currentColor;
+}
+.lamp.pass {
+  color: #61e6ac;
+}
+.lamp.warn {
+  color: #ffc461;
+}
+.lamp.fail {
+  color: #ff7884;
+}
+.readiness {
+  border-radius: 20px;
+  width: min(430px, 94vw);
+  max-height: 90dvh;
+  padding: 22px;
+}
+.readiness::backdrop {
+  background: #10101ccb;
+}
+.readiness > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.readiness h2 {
+  margin: 0;
+  font-size: 23px;
+}
+.readiness button {
+  padding: 8px 11px;
+  font-size: 13px;
+}
+.readiness p {
+  font-size: 13px;
+  color: #c5c1d8;
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
+.readiness .check-row {
+  border-top: 1px solid #ffffff16;
+  justify-content: start;
+  gap: 14px;
+  padding: 11px 3px;
+  align-items: start;
+}
+.readiness .lamp {
+  margin-top: 5px;
+}
+.readiness > p {
+  margin-bottom: 16px;
+}
+.readiness > button {
+  margin-top: 10px;
+}

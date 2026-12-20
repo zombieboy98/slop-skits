@@ -1,0 +1,83 @@
+# SlopSkits HQ
+
+Local founder office preview. Use Node 24 and the pinned pnpm through Corepack.
+
+- `corepack pnpm install --frozen-lockfile`
+- `corepack pnpm dev` serves http://127.0.0.1:4791 on loopback only.
+- `corepack pnpm check` checks types, lint, inbox tests and the frontend build.
+- With Chrome installed, `node tests/office.mjs` exercises the office and inbox using an isolated in-memory database.
+
+The Three.js office in apps/hq renders on interaction. Select a desk or name to inspect an employee. Message PM stores a founder request in .data/hq.sqlite. Server-sent events stream the newest 100 requests to open tabs. Click a workstation for its active run, queue, and last 50 outcomes. A running task animates the keyboard until it ends or misses 30 seconds of heartbeats.
+
+packages/core contains the shared input and response schemas. server owns SQLite and the local HTTP API. The frontend build alone does not provide an API. Keep the development server private. Production hosting is pending.
+
+## Visiting the Studio
+
+Use Studio in the feed and Home in HQ to switch between the two local servers. Visitors see live desk states and a limited activity history. Audience impact shows aggregate counts and the most recent five planning decisions. Pip receives a sample from the latest twelve published clips, including up to two short comments per clip. Only predefined signal and experiment labels appear publicly. The session API, public Studio stream and private founder routes run on HQ. Run both services for navigation.
+
+Message PM opens a password prompt. Set a unique FOUNDER_PASSWORD in the server environment or the ignored root .env file. Missing configuration disables login. Use Lock when finished. One-hour server sessions end on restart. Use HTTPS for any hosted deployment and keep the local development servers on loopback. Frontend builds disable automatic environment loading and run a private configuration scan.
+
+Pip offers suggested answers or a custom response, then returns a summary with owners and priorities. Pip queues accepted work automatically, can defer suggestions and may ask questions. The offline guided fallback still has a manual queue button. The independent production controls are inside Company direction & production.
+
+## Company direction and automatic publishing
+
+Open Message PM → Company direction. Save a direction to create a timestamped revision. Restore copies an older version forward and retains later history. Pip uses the latest revision in discussions and at the start of each new production batch. A batch keeps its own version through interruptions. Saving or restoring alone never starts a job.
+
+Choose 1–20 scripts and optionally Repeat daily, then Start production. The first batch begins immediately. A completed recurring batch runs again after Manila midnight, without backfilling missed days. Pause and resume survive restarts. Pause before replacing an unfinished batch. Already published videos stay on the feed.
+
+Pip plans with recent audience metrics and short feedback excerpts. Reel writes scripts in one call. Pip reviews every script, then Reel renders only approved ones, checks the expected 18 frames per second and the audio stream, uploads to public R2 and verifies byte-range playback before adding a feed entry. The normal batch uses three model calls. Rejected scripts are skipped. Failures retry with backoff and reuse the stored object key. No call is needed to check for work. Only use viewer feedback suitable for sharing with the configured model.
+
+Run one HQ server with workers enabled. Restarting it reopens .data/hq.sqlite, including direction history, run counts, publication records and the last production checkpoint. Keep this database on persistent storage. R2 holds public media only. Neither a cloud database backup nor an OS startup service is configured.
+
+### Staff and recorded audio
+
+Pip can appoint specialist employees, assign memo work and change versioned standing instructions from discussions or batch planning. Specialists share Byte's worker slot. They do not gain deployment access or independent credentials. Open an employee while signed in to inspect instructions or suggest a restoration to Pip. Each new job pins a rule version. Restorations append a copy. Back up the local SQLite database to protect both company and employee history.
+
+The private Audio library accepts a line, source link, language, country, category, niche and optional recording. A link alone cannot be used to render. Production waits for playable audio. The importer stores up to 30 seconds of mono audio in SQLite. Verify reuse permissions before public distribution. Reel selects one to three existing recordings, uses short narrative captions and can reveal a prop in the store scene. New videos run 10–30 seconds at 1080 × 1920. Existing demo videos remain unchanged.
+
+## Public feed
+
+Run `corepack pnpm dev:feed` for http://127.0.0.1:4792. Both local servers share .data/hq.sqlite. The public API permits visible clips and viewer events. HQ alone serves screening reports and review actions. The static frontend build needs a compatible API and media delivery before deployment. The demo uses two existing silent clips under media/examples. Run `node tests/feed.mjs` with Chrome installed for isolated feed and founder tests.
+
+In HQ, open Screening room to review completed Reel MP4s. New Reel assignments and scheduled batches publish automatically after Pip approval and playback verification. Older private drafts remain available for manual review. Edit title, category, niche, private tags, founder vote and notes. Approve for local feed or hide from feed. The public feed refreshes its ranking on load or tab selection. Discuss with Pip prepares an editable message without sending it.
+
+Hot ranks by laughs per unique viewer or reactor after five distinct browser IDs. Flat and unclear reactions inform Pip separately. Historical Hot and Not votes remain in the database. Trending ranks unique browser guests with at least one 2-second viewing in the past 24 hours. Fresh uses publication time, also the tie breaker. Guests can change or undo a vote. Founder reviews are excluded. Browser IDs are pseudonymous, resettable and unverified. Use only for local testing pending production access controls, anti-abuse safeguards, privacy disclosure and retention settings.
+
+The player reports one best-effort summary on swipe, tab switch, page exit or backgrounding. Watch time includes repeat playback. Completion means at least one full loop. Early skips are swipes before two seconds, average skip excludes finished plays, and payoff reach uses the scheduled reveal time. HQ groups filtered results and shows up to 30 recent private messages per clip. Metrics refresh every 10 seconds while the panel is open.
+
+## Production releases
+
+The developer runs `corepack pnpm release` from a clean, committed main checkout. Install the local guard in new clones with `git config --local core.hooksPath .githooks`. Copy `.env.example` to `.env` if missing. Set server-only `DATABASE_URL` to the Supabase shared transaction pooler URI (6543) with a percent-encoded password. The release command uses that same host and login in session mode (5432) with TLS, passing the password via PGPASSWORD to the CLI. No CLI login or separate project ref is needed. Use a role with migration privileges only in the release environment. The optional legacy `.env.release` overrides `.env`. Local previews need neither. Keep credentials outside Git. Add timestamped SQL under supabase/migrations. Review SQL for compatibility with the currently deployed version.
+
+Checks and a Git dry run precede the Supabase preview and migration. Only then does the command push the checked commit to origin/main. Connect Vercel to main for production and use the feed build only. Verify the deployment and feed after each release. Disable other production push paths at the remote before launch. The local hook does not protect GitHub merges.
+
+If migration succeeds but publication fails, the database remains upgraded. Keep changes additive and remove old fields in a later release. Inspect migration history before retrying a failure.
+
+## Studio work
+
+Message PM starts a discussion. The local server uses an ephemeral read-only Codex turn for each new message or answer. It sends the brief and prior Q&A to the signed-in model. Guided interviews skip PM model calls. Approved worker tasks can still use the model. Start HQ with `HQ_PM=local corepack pnpm dev` to disable model calls entirely. Pip can decide immediately when the intent is clear.
+
+While HQ is running, Byte and Reel independently claim approved work every 1.5 seconds, by priority and then oldest first per desk. No model is called to poll. Each desk runs one assignment at a time. Studio counts worker model calls by Manila date for visibility and imposes no daily run cap. Provider usage limits still apply. HQ_WORKERS=off pauses automatic pickup on startup. Standalone jobs remain in history without automatic retries.
+
+Byte starts coding only on a clean main checkout matching origin/main. Each new code task gets an isolated candidate clone and a patch artifact. Its definition of done requires type checking, lint, unit tests, both builds, a browser secret scan, Studio and feed browser tests, the migration gate, a normal push to main, remote SHA verification and a local fast-forward. Keep Chrome installed for the browser checks. The worker stops on errors or divergence. It never force-pushes, stages unrelated work or replays historical patches. If a push succeeded but local synchronization failed, check the remote commit before retrying. Reel submits new individual skits to Pip. Approved scripts use the same verified R2 publication and metadata pipeline as daily batches. Pausing production also pauses individual releases. Earlier private drafts stay private. Analysis and research briefs can produce review memos. Deployment requests produce checklists only. Outputs live in .data/outputs and are linked from the workstation history. Keep the server on loopback.
+
+Use `corepack pnpm agent list` to inspect the queue. These two exact command patterns enqueue local jobs with no model calls.
+
+```sh
+corepack pnpm agent queue Byte "Run project checks"
+corepack pnpm agent queue Reel "Render: My boss said to give him some space. | I may have overdelivered."
+```
+
+Custom assigned titles can invoke Codex. A trusted local command can also report its own activity using `corepack pnpm agent run Byte "Task name" <executable> [args...]`. Do not include secrets in task titles or briefs.
+
+### Video links
+
+Share the app path `/api/media/<id>.mp4`. Local videos play directly. After uploading an approved video, the publisher stores the raw bucket key, e.g. `videos/reel-42.mp4`. The media route redirects to the current `R2_PUBLIC_URL` on each request without caching the redirect. Point the new domain at the same objects. Local .env changes take effect on the next request unless an exported variable overrides them. A hosting provider may require a restart or redeploy. Direct bucket links already copied outside the app cannot be rewritten. Hiding a clip removes app access but does not revoke a public bucket URL.
+
+### Pip's queue and the founder clock
+
+Pip sees eligible pending IDs, owners, priorities and titles during founder interviews and production planning. Pip can update one assignment or consolidate several for the same owner. The oldest ID and highest priority survive. Previous scope and decisions are retained in SQLite. Active jobs, batch checkpoints, local checks and explicit render commands are excluded. Separate video requests stay separate unless Pip explicitly links them.
+
+A digital clock hangs on Pip’s back wall for everyone. The server checks the signed-in Codex account's five-hour window once a minute while Studio is open. The dial advances from 9 AM at 0% used through 1 PM at 50% to 5 PM at 100%. Only the time is sent to viewers. A missing reading displays --:--. This display does not gate worker pickup.
+
+Studio tokens count reported input (including cached input once) plus output from completed Codex turns since metering was enabled, grouped by Manila date. The account allowance also reflects activity outside Studio. The two measurements are independent.

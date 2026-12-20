@@ -1,0 +1,89 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { openInbox } from "../server/store.ts";
+import { day, scheduler } from "../server/workers/scheduler.ts";
+import { classify } from "../packages/core/src/kinds.ts";
+import { applyEdits } from "../server/workers/byte.ts";
+await test("parallel pickups take each assigned job once and keep approved details", async () => {
+  const db = openInbox(":memory:");
+  const ids: number[] = [];
+  db.work.assign("Byte", "Develop search", "filter by title");
+  db.work.assign("Byte", "Add shortcuts");
+  db.work.assign("Reel", "Write skit");
+  const tick = scheduler(
+    db.work,
+    true,
+    () => {},
+    ({ task, brief }) => {
+      ids.push(task.id);
+      if (task.id === 1) assert.equal(brief, "filter by title");
+      return Promise.resolve({ summary: "finished" });
+    },
+  );
+  await Promise.all([tick(), tick()]);
+  assert.deepEqual(ids, [1, 3]);
+  await tick();
+  assert.deepEqual(ids, [1, 3, 2]);
+  assert.equal(db.work.used(day()), 3);
+  db.close();
+});
+await test("local mode skips AI but checks can run and failures do not retry", async () => {
+  const db = openInbox(":memory:");
+  db.work.assign("Byte", "Develop search");
+  db.work.assign("Byte", "Run project checks");
+  let calls = 0;
+  const tick = scheduler(
+    db.work,
+    false,
+    () => {},
+    () => {
+      calls++;
+      return Promise.reject(Error("failure"));
+    },
+  );
+  await tick();
+  await tick();
+  assert.equal(calls, 1);
+  assert.equal(db.work.list().find((t) => t.id === 2)?.state, "failed");
+  assert.equal(db.work.list().find((t) => t.id === 1)?.state, "queued");
+  assert.equal(db.work.used(day()), 0);
+  db.close();
+});
+await test("icons classify work and source edits reject traversal", () => {
+  for (const [title, expected] of Object.entries({
+    "Analyze retention": "Analysis",
+    "Deploy feed": "Deployment",
+    "Add search": "Development",
+    "Run tests": "Testing",
+    "Research trends": "Research",
+  }))
+    assert.equal(classify("Byte", title), expected);
+  assert.throws(
+    () =>
+      applyEdits(".", [
+        { file: "server/../../oops.ts", before: "", after: "test" },
+      ]),
+    /Invalid path/,
+  );
+});
+await test("priority determines pickup with FIFO ties", async () => {
+  const db = openInbox(":memory:");
+  db.work.assign("Byte", "nice to have", "", "Low");
+  db.work.assign("Byte", "urgent", "", "High");
+  db.work.assign("Byte", "second urgent", "", "High");
+  db.work.assign("Byte", "normal");
+  db.work.assign("Byte", "another feature", "", "Low");
+  const ids: number[] = [];
+  const tick = scheduler(
+    db.work,
+    true,
+    () => {},
+    ({ task }) => {
+      ids.push(task.id);
+      return Promise.resolve({ summary: "done" });
+    },
+  );
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(ids, [2, 3, 4, 1, 5]);
+  db.close();
+});

@@ -1,0 +1,494 @@
+import {
+  policies,
+  roster,
+  type Policies,
+} from "../../../packages/core/src/policies.ts";
+import { Sounds } from "./Sounds";
+import { Login, Audience } from "./Access";
+import { impact, type Impact } from "../../../packages/core/src/studio.ts";
+import { Direction } from "./Direction";
+import {
+  productionStatus,
+  versions,
+  type ProductionStatus,
+  type Versions,
+} from "../../../packages/core/src/production.ts";
+import { Readiness } from "./Readiness";
+import { Screening } from "./Screening";
+import { Clapperboard } from "lucide-react";
+import { Queue, TaskIcon } from "./Queue";
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Bot,
+  Inbox as Tray,
+  Minus,
+  Plus,
+  Scan,
+  Send,
+  X,
+  MousePointer2,
+  MessagesSquare,
+} from "lucide-react";
+import "@fontsource-variable/space-grotesk";
+import { inbox, type Inbox } from "../../../packages/core/src/contracts.ts";
+import { staff, type Employee } from "./staff";
+import type { mount } from "./view";
+import "./style.css";
+import { Terminal } from "./Terminal";
+import { Brief } from "./Brief";
+import { tasks, type Task } from "../../../packages/core/src/activity.ts";
+import { z } from "zod";
+const snapshot = z.object({
+  policies,
+  audioReady: z.boolean(),
+  production: productionStatus,
+  directions: versions,
+  inbox,
+  tasks,
+  budget: z.string(),
+});
+const spectator = z.object({
+  team: roster,
+  tasks,
+  impact,
+  time: z.string().default("--:--"),
+});
+function App() {
+  const [rules, setRules] = useState<Policies>([]);
+  const [team, setTeam] = useState<Employee[]>([]);
+  const [audioReady, setAudioReady] = useState(false);
+  const [founder, unlock] = useState(false);
+  const [login, promptLogin] = useState(false);
+  const [audience, report] = useState<Impact>();
+  const [panel, showImpact] = useState(false);
+  const [time, setTime] = useState("--:--");
+  function resetPrivate() {
+    setRules([]);
+    unlock(false);
+    talk(false);
+    show(false);
+    select(undefined);
+    setJobs([]);
+    setHistory([]);
+    setCampaign(null);
+    update([]);
+    edit("");
+    setBudget("");
+    set("");
+    guide(false);
+  }
+  function enter() {
+    unlock(true);
+    promptLogin(false);
+    select(pm);
+    talk(true);
+  }
+  async function lock() {
+    resetPrivate();
+    await fetch("/api/session", {
+      method: "DELETE",
+      headers: { "X-Studio-Login": "1" },
+    });
+  }
+  const [campaign, setCampaign] = useState<ProductionStatus>(null);
+  const [history, setHistory] = useState<Versions>([]);
+  const [screen, show] = useState(false);
+  const [budget, setBudget] = useState("");
+  const [jobs, setJobs] = useState<Task[]>([]);
+  const [chat, talk] = useState(false);
+  const [ready, loaded] = useState(false);
+  function inspect(p: Employee) {
+    showImpact(false);
+    promptLogin(false);
+    show(false);
+    select(p);
+    talk(false);
+  }
+  function message() {
+    showImpact(false);
+    select(undefined);
+    if (!founder) {
+      promptLogin(true);
+      return;
+    }
+    show(false);
+    select(pm);
+    talk(true);
+  }
+  const el = useRef<HTMLDivElement>(null);
+  const scene = useRef<ReturnType<typeof mount> | null>(null);
+  const [person, select] = useState<Employee>();
+  const [rows, update] = useState<Inbox>([]);
+  const [connected, connect] = useState(false);
+  const [error, fail] = useState(false);
+  const [draft, edit] = useState("");
+  const [status, set] = useState("");
+  const [guided, guide] = useState(false);
+  const pm = staff[0];
+  useEffect(() => {
+    if (ready) scene.current?.setTime(time);
+  }, [time, ready]);
+  useEffect(() => {
+    if (ready)
+      scene.current?.working(
+        new Set(
+          connected
+            ? jobs.filter((t) => t.state === "running").map((t) => t.agent)
+            : [],
+        ),
+      );
+  }, [jobs, connected, ready]);
+  useEffect(() => {
+    let alive = true;
+    void import("./view")
+      .then(({ mount }) => {
+        if (alive && el.current) {
+          scene.current = mount(el.current, inspect);
+          loaded(true);
+        }
+      })
+      .catch(() => fail(true));
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        select(undefined);
+        show(false);
+        promptLogin(false);
+        showImpact(false);
+      }
+    }
+    window.addEventListener("keydown", escape);
+    return () => {
+      alive = false;
+      scene.current?.dispose();
+      window.removeEventListener("keydown", escape);
+    };
+  }, []);
+  useEffect(() => {
+    const events = new EventSource("/api/studio");
+    events.onmessage = (e) => {
+      const d = spectator.parse(JSON.parse(String(e.data)));
+      setTime(d.time);
+      report(d.impact);
+      setTeam(
+        d.team.map((r) => ({
+          ...r,
+          x: 0,
+          color: "#96d9ff",
+          detail: "Specialist reporting to Pip. Shares Byte’s worker slot.",
+        })),
+      );
+      if (!founder) {
+        setJobs(d.tasks);
+        setBudget("Public activity · private briefs hidden");
+        connect(true);
+      }
+    };
+    events.onerror = () => {
+      if (!founder) connect(false);
+    };
+    return () => events.close();
+  }, [founder]);
+  useEffect(() => {
+    if (!founder) return;
+    const events = new EventSource("/api/inbox");
+    events.onmessage = (e) => {
+      const data = snapshot.parse(JSON.parse(String(e.data)));
+      setRules(data.policies);
+      setAudioReady(data.audioReady);
+      setCampaign(data.production);
+      setHistory(data.directions);
+      update(data.inbox);
+      setJobs(data.tasks);
+      setBudget(data.budget);
+      connect(true);
+    };
+    events.addEventListener("expired", resetPrivate);
+    events.onerror = () => {
+      connect(false);
+      resetPrivate();
+    };
+    return () => events.close();
+  }, [founder]);
+  async function submit() {
+    set("Saving…");
+    try {
+      const res = await fetch("/api/inbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: draft, guided }),
+      });
+      if (!res.ok) throw Error();
+      edit("");
+      set("Discussion started");
+    } catch {
+      set("Could not save. Try again.");
+    }
+  }
+  return (
+    <main>
+      <header>
+        <strong>
+          <Bot size={26} /> SlopSkits <b>HQ</b>
+        </strong>
+        <a className="floor-link" href="/home">
+          Home
+        </a>
+        <button
+          className="impact-button"
+          disabled={!audience}
+          onClick={() => {
+            select(undefined);
+            show(false);
+            promptLogin(false);
+            showImpact(true);
+          }}
+        >
+          <span
+            aria-hidden="true"
+            className={"lamp " + (connected ? "pass" : "warn")}
+          />
+          Audience impact
+        </button>
+        {founder && (
+          <>
+            <button
+              onClick={() => {
+                select(undefined);
+                showImpact(false);
+                show(true);
+              }}
+            >
+              <Clapperboard size={17} /> Screening room
+            </button>
+            <button onClick={message}>
+              <Tray size={17} /> Inbox{" "}
+              <b>
+                {rows.length}
+                {rows.length === 100 ? "+" : ""}
+              </b>
+            </button>
+            <button onClick={() => void lock()}>Lock</button>
+          </>
+        )}
+      </header>
+      {panel && audience && (
+        <Audience data={audience} close={() => showImpact(false)} />
+      )}
+      {login && <Login close={() => promptLogin(false)} enter={enter} />}
+      {team.length > 0 && (
+        <details className="specialists">
+          <summary>Specialists · {team.length}</summary>
+          {team.map((m) => (
+            <button key={m.name} onClick={() => inspect(m)}>
+              <Bot size={16} />
+              {m.name} · {m.role} ·{" "}
+              {jobs.find((j) => j.agent === m.name && !j.finished)?.state ??
+                "Idle"}
+            </button>
+          ))}
+        </details>
+      )}
+      <Queue
+        members={[...staff, ...team]}
+        jobs={jobs}
+        inspect={inspect}
+        budget={connected ? budget : "Reconnecting…"}
+      />
+      <section>
+        <small>
+          FLOOR 01 &nbsp; / &nbsp;{" "}
+          {connected ? "LIVE ACTIVITY" : "RECONNECTING"}
+        </small>
+        <h1>Studio floor</h1>
+        {founder && <Readiness connected={connected} />}
+      </section>
+      <div className="world" ref={el}>
+        {staff.map((p) => {
+          const running =
+            connected &&
+            jobs.find((t) => t.agent === p.name && t.state === "running");
+          return (
+            <button
+              className={running ? "tag busy" : "tag resting"}
+              key={p.name}
+              aria-label={
+                p.name +
+                " · " +
+                p.role +
+                " · " +
+                (!connected ? "Offline" : running ? running.title : "Idle")
+              }
+              onClick={() => inspect(p)}
+            >
+              {running ? (
+                <span className="job active" title={running.title}>
+                  <TaskIcon task={running} />
+                  <span>{running.title}</span>
+                </span>
+              ) : connected ? (
+                <span className="sleep" aria-hidden="true">
+                  <em>z</em>
+                  <em>z</em>
+                  <em>Z</em>
+                </span>
+              ) : (
+                "…"
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {error && (
+        <p className="error">
+          3D view unavailable. Enable WebGL to see the studio.
+        </p>
+      )}
+      <footer>
+        <span>
+          <MousePointer2 size={16} /> Click a desk · Drag to orbit
+        </span>
+        <button className="cta" onClick={message}>
+          <MessagesSquare size={18} /> Message PM
+        </button>
+        <nav>
+          <button
+            aria-label="Zoom out"
+            onClick={() => scene.current?.zoom(0.83)}
+          >
+            <Minus />
+          </button>
+          <button aria-label="Zoom in" onClick={() => scene.current?.zoom(1.2)}>
+            <Plus />
+          </button>
+          <button
+            aria-label="Reset view"
+            onClick={() => scene.current?.reset()}
+          >
+            <Scan />
+          </button>
+        </nav>
+      </footer>
+      {founder && screen && (
+        <Screening
+          close={() => show(false)}
+          discuss={(msg) => {
+            edit(msg);
+            set("");
+            message();
+          }}
+        />
+      )}
+      {person && (
+        <aside aria-label={person.role}>
+          <button aria-label="Close" onClick={() => select(undefined)}>
+            <X />
+          </button>
+          <Bot color={person.color} size={42} />
+          <h2>{person.name}</h2>
+          <small>{person.role}</small>
+          <p>{person.detail}</p>
+          {founder && chat ? (
+            <>
+              <Sounds />
+              <details className="direction-toggle">
+                <summary>Company direction & production</summary>
+                <Direction
+                  audioReady={audioReady}
+                  history={history}
+                  current={campaign}
+                  connected={connected}
+                />
+              </details>
+              <h3>Brainstorm with Pip</h3>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={guided}
+                  onChange={(e) => guide(e.target.checked)}
+                />{" "}
+                Guided interview · no PM calls
+              </label>
+              <p>
+                {connected ? "Local sync connected" : "Reconnecting…"} · Pip
+                decides what to prioritize and queues accepted work. Suggestions
+                do not launch a public batch.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submit();
+                }}
+              >
+                <textarea
+                  aria-label="Founder request"
+                  placeholder="What should we explore?"
+                  value={draft}
+                  maxLength={2000}
+                  disabled={status === "Saving…"}
+                  onChange={(e) => {
+                    edit(e.target.value);
+                    set("");
+                  }}
+                />
+                <button
+                  className="cta"
+                  disabled={!draft.trim() || status === "Saving…"}
+                >
+                  <Send size={16} /> Start discussion
+                </button>
+              </form>
+              <p role="status">{status}</p>
+              {rows.map((r) => (
+                <Brief key={r.id} row={r} guided={guided} />
+              ))}{" "}
+            </>
+          ) : (
+            <>
+              {founder && person.name !== "Pip" && (
+                <details className="direction-toggle">
+                  <summary>Standing instructions & history</summary>
+                  {rules
+                    .filter((r) => r.agent === person.name)
+                    .map((r, i) => (
+                      <div key={r.version}>
+                        <small>
+                          {i === 0 ? "ACTIVE · " : ""}V{r.version} ·{" "}
+                          {new Date(r.created).toLocaleDateString()}
+                          {r.restored ? " · restored from V" + r.restored : ""}
+                        </small>
+                        <p>{r.instructions}</p>
+                        <p>{r.reason}</p>
+                        {i > 0 && (
+                          <button
+                            onClick={() => {
+                              edit(
+                                "Consider restoring " +
+                                  r.agent +
+                                  "’s standing instructions to version " +
+                                  r.version +
+                                  ". Explain whether that still makes sense.",
+                              );
+                              message();
+                            }}
+                          >
+                            Suggest restoring v{r.version}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                </details>
+              )}
+              <Terminal person={person} tasks={jobs} connected={connected} />
+              <button className="cta" onClick={message}>
+                {person === pm ? "Open founder inbox" : "Request work via Pip"}
+              </button>
+            </>
+          )}
+        </aside>
+      )}
+    </main>
+  );
+}
+const root = document.getElementById("root");
+if (root) createRoot(root).render(<App />);

@@ -1,0 +1,43 @@
+{
+  "name": "slop-skits",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "dev": "node server/main.ts",
+    "build": "vite build apps/hq && corepack pnpm build:feed && node server/check-client.ts",
+    "check": "node server/agent.ts run Byte \"Verify types, tests and builds\" corepack pnpm check:project",
+    "format": "prettier --write .",
+    "dev:feed": "node server/feed.ts",
+    "build:feed": "vite build apps/feed",
+    "release": "node --env-file-if-exists=.env --env-file-if-exists=.env.release server/release.ts",
+    "agent": "node server/agent.ts",
+    "check:project": "tsc --noEmit && eslint . --max-warnings 0 && node --test tests/*.test.ts && pnpm build"
+  },
+  "dependencies": {
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "aws4fetch": "^1.0.20",
+    "lucide-react": "^1.94.0",
+    "postgres": "^4.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "eslint": "^10.17.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
+    "supabase": "3.7.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^7.3.8"
+  }
+}
