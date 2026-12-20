@@ -61,8 +61,10 @@ export function videoRoutes(
     }
     const file = id.startsWith("reel-")
       ? ".data/outputs/" + id.slice(5) + ".mp4"
-      : "media/examples/" + id + ".mp4";
-    if ((!privateHQ && !(await db.visible(id))) || !existsSync(file)) {
+      : process.env.HQ_DB
+        ? process.env.TEST_VIDEO
+        : undefined;
+    if (!file || (!privateHQ && !(await db.visible(id))) || !existsSync(file)) {
       res.writeHead(404).end();
       return true;
     }

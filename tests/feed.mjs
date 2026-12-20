@@ -1,3 +1,4 @@
+import { fixtureVideo } from "./fixture-video.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -8,6 +9,7 @@ const dir = mkdtempSync(tmpdir() + "/feed-");
 mkdirSync(".data", { recursive: true });
 const env = {
   ...process.env,
+  TEST_VIDEO: fixtureVideo(dir),
   HQ_DB: dir + "/test.sqlite",
   HQ_PORT: "4795",
   FEED_PORT: "4794",

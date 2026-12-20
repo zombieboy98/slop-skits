@@ -11,11 +11,7 @@ export default {
     try {
       const db = await catalog(process.env.HQ_DB);
       const key = await db.publishedKey(id);
-      const location = key
-        ? assetUrl(key)
-        : !id.startsWith("reel-") && (await db.visible(id))
-          ? "/media/" + id + ".mp4"
-          : undefined;
+      const location = key ? assetUrl(key) : undefined;
       if (location)
         return new Response(null, {
           status: 307,

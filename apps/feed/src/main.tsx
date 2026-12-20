@@ -117,9 +117,6 @@ function Skit({
           muted={muted}
           playsInline
           preload="none"
-          poster={
-            clip.id.startsWith("reel-") ? undefined : "/" + clip.id + ".webp"
-          }
           src={"/api/media/" + clip.id + ".mp4"}
           ref={media}
           onError={() => set("Video unavailable")}
@@ -238,13 +235,9 @@ function Playlist({
           aria-current={current === i}
           onClick={() => jump(i)}
         >
-          {clip.id.startsWith("reel-") ? (
-            <div className="placeholder">
-              <Play />
-            </div>
-          ) : (
-            <img alt="" src={"/" + clip.id + ".webp"} loading="lazy" />
-          )}
+          <div className="placeholder">
+            <Play />
+          </div>
           <div>
             <small>
               {current === i ? (

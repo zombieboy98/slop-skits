@@ -1,3 +1,5 @@
+import { fixtureVideo } from "./fixture-video.mjs";
+import { catalog } from "../server/catalog.ts";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { preview } from "vite";
@@ -10,6 +12,12 @@ import { database } from "../server/database.ts";
 import { production } from "../server/production.ts";
 const dir = mkdtempSync(tmpdir() + "/hosted-");
 process.env.HQ_DB = dir + "/test.sqlite";
+const fixture = fixtureVideo(dir);
+process.env.R2_PUBLIC_URL = "https://media.example";
+const catalogDb = await catalog(process.env.HQ_DB);
+for (const id of ["deep", "orbit"])
+  await catalogDb.registerUpload(id, id + ".mp4");
+catalogDb.close();
 const floor = await production(process.env.HQ_DB);
 const base = "http://127.0.0.1:4796";
 const server = await preview({
@@ -51,6 +59,13 @@ try {
     const response = await (url.pathname === "/api/feed" ? feed : media).fetch(
       request,
     );
+    if (url.pathname.startsWith("/api/media/") && response.status === 307) {
+      assert.equal(
+        response.headers.get("location"),
+        "https://media.example/" + url.pathname.split("/").at(-1),
+      );
+      return route.fulfill({ path: fixture, contentType: "video/mp4" });
+    }
     await route.fulfill({
       status: response.status,
       headers: Object.fromEntries(response.headers),
