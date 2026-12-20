@@ -149,7 +149,16 @@ function send(client: ServerResponse) {
 }
 let reviewing = false;
 async function reviewNext() {
-  if (!aiEnabled || reviewing || !(await store.work.queued(true))) return;
+  if (!aiEnabled || reviewing) return;
+  reviewing = true;
+  try {
+    await reviewPending();
+  } finally {
+    reviewing = false;
+  }
+}
+async function reviewPending() {
+  if (!(await store.work.queued(true))) return;
   const tasks = await store.work.list();
   if (tasks.some((t) => t.agent === "Pip" && t.state === "running")) return;
   const pending = (await store.list()).find(
@@ -158,8 +167,7 @@ async function reviewNext() {
       tasks.some((t) => t.id === r.thread.pending && t.state === "queued"),
   );
   if (!pending) return;
-  reviewing = true;
-  void store
+  await store
     .ask(
       pending.id,
       async (msg, turns) =>
@@ -172,14 +180,19 @@ async function reviewNext() {
         }),
       refresh,
     )
-    .catch(() => console.error("PM review unavailable", pending.id))
-    .finally(() => {
-      reviewing = false;
-    });
+    .catch(() => console.error("PM review unavailable", pending.id));
 }
 if (aiEnabled)
   setInterval(() => {
-    void reviewNext().catch(() => console.error("Inbox unavailable"));
+    void reviewNext().catch((error: unknown) => {
+      const code = z
+        .object({ code: z.string().regex(/^[A-Z0-9_]{1,40}$/) })
+        .safeParse(error);
+      console.error(
+        "Inbox unavailable",
+        code.success ? code.data.code : "unknown",
+      );
+    });
   }, 4000).unref();
 
 const checkStudio = readiness();

@@ -27,7 +27,12 @@ function createPool(max: number) {
     prepare: false,
     ssl: "require",
     max,
-    idle_timeout: 20,
+    // Retire stale pooler sockets after laptop sleep and limit queued polling.
+    idle_timeout: 15,
+    max_lifetime: 60,
+    queue_timeout: 10,
+    max_pipeline: 1,
+    keep_alive: 10,
     connect_timeout: 12,
     query_timeout: 15,
     cancel_timeout: 5,
