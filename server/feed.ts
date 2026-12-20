@@ -1,12 +1,13 @@
 import { mkdirSync } from "node:fs";
-import { createServer } from "node:http";
+import { httpServer } from "./http.ts";
 import { createServer as vite } from "vite";
+import { catalog } from "./catalog.ts";
 import { videoRoutes } from "./videos.ts";
 mkdirSync(".data", { recursive: true });
-const route = videoRoutes(false);
+const route = videoRoutes(false, await catalog(process.env.HQ_DB));
 const port = Number(process.env.FEED_PORT ?? 4792);
 const host = "127.0.0.1:" + port;
-const app = createServer((req, res) => {
+const app = httpServer(async (req, res) => {
   if (
     req.headers.host !== host ||
     (req.headers.origin && req.headers.origin !== "http://" + host)
@@ -23,7 +24,7 @@ const app = createServer((req, res) => {
       .end();
     return;
   }
-  if (route(req, res)) return;
+  if (await route(req, res)) return;
   if (req.url?.startsWith("/api/")) {
     res.writeHead(404).end();
     return;

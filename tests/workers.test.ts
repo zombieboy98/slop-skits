@@ -5,11 +5,11 @@ import { day, scheduler } from "../server/workers/scheduler.ts";
 import { classify } from "../packages/core/src/kinds.ts";
 import { applyEdits } from "../server/workers/byte.ts";
 await test("parallel pickups take each assigned job once and keep approved details", async () => {
-  const db = openInbox(":memory:");
+  const db = await openInbox(":memory:");
   const ids: number[] = [];
-  db.work.assign("Byte", "Develop search", "filter by title");
-  db.work.assign("Byte", "Add shortcuts");
-  db.work.assign("Reel", "Write skit");
+  await db.work.assign("Byte", "Develop search", "filter by title");
+  await db.work.assign("Byte", "Add shortcuts");
+  await db.work.assign("Reel", "Write skit");
   const tick = scheduler(
     db.work,
     true,
@@ -24,13 +24,13 @@ await test("parallel pickups take each assigned job once and keep approved detai
   assert.deepEqual(ids, [1, 3]);
   await tick();
   assert.deepEqual(ids, [1, 3, 2]);
-  assert.equal(db.work.used(day()), 3);
+  assert.equal(await db.work.used(day()), 3);
   db.close();
 });
 await test("local mode skips AI but checks can run and failures do not retry", async () => {
-  const db = openInbox(":memory:");
-  db.work.assign("Byte", "Develop search");
-  db.work.assign("Byte", "Run project checks");
+  const db = await openInbox(":memory:");
+  await db.work.assign("Byte", "Develop search");
+  await db.work.assign("Byte", "Run project checks");
   let calls = 0;
   const tick = scheduler(
     db.work,
@@ -44,9 +44,9 @@ await test("local mode skips AI but checks can run and failures do not retry", a
   await tick();
   await tick();
   assert.equal(calls, 1);
-  assert.equal(db.work.list().find((t) => t.id === 2)?.state, "failed");
-  assert.equal(db.work.list().find((t) => t.id === 1)?.state, "queued");
-  assert.equal(db.work.used(day()), 0);
+  assert.equal((await db.work.list()).find((t) => t.id === 2)?.state, "failed");
+  assert.equal((await db.work.list()).find((t) => t.id === 1)?.state, "queued");
+  assert.equal(await db.work.used(day()), 0);
   db.close();
 });
 await test("icons classify work and source edits reject traversal", () => {
@@ -67,12 +67,12 @@ await test("icons classify work and source edits reject traversal", () => {
   );
 });
 await test("priority determines pickup with FIFO ties", async () => {
-  const db = openInbox(":memory:");
-  db.work.assign("Byte", "nice to have", "", "Low");
-  db.work.assign("Byte", "urgent", "", "High");
-  db.work.assign("Byte", "second urgent", "", "High");
-  db.work.assign("Byte", "normal");
-  db.work.assign("Byte", "another feature", "", "Low");
+  const db = await openInbox(":memory:");
+  await db.work.assign("Byte", "nice to have", "", "Low");
+  await db.work.assign("Byte", "urgent", "", "High");
+  await db.work.assign("Byte", "second urgent", "", "High");
+  await db.work.assign("Byte", "normal");
+  await db.work.assign("Byte", "another feature", "", "Low");
   const ids: number[] = [];
   const tick = scheduler(
     db.work,
@@ -88,9 +88,9 @@ await test("priority determines pickup with FIFO ties", async () => {
   db.close();
 });
 await test("Byte requires a verified commit for patch completion", async () => {
-  const db = openInbox(":memory:");
-  const id = db.work.assign("Byte", "Improve navigation");
-  const next = db.work.assign("Byte", "Add search");
+  const db = await openInbox(":memory:");
+  const id = await db.work.assign("Byte", "Improve navigation");
+  const next = await db.work.assign("Byte", "Add search");
   const run = scheduler(
     db.work,
     true,
@@ -104,7 +104,7 @@ await test("Byte requires a verified commit for patch completion", async () => {
   );
   await run();
   await run();
-  const tasks = db.work.list();
+  const tasks = await db.work.list();
   assert.equal(tasks.find((t) => t.id === id)?.commit, "a".repeat(40));
   assert.equal(tasks.find((t) => t.id === next)?.state, "failed");
   db.close();

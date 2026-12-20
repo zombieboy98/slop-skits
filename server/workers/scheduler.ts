@@ -4,13 +4,18 @@ export function day() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
 }
 export function scheduler(
-  work: ReturnType<typeof openWork>,
+  work: Awaited<ReturnType<typeof openWork>>,
   aiEnabled: boolean,
   notify: () => void,
   run = execute,
 ) {
+  let claiming = false;
   async function tick() {
-    const snapshot = work.list();
+    if (claiming) return;
+    claiming = true;
+    const snapshot = await work.list().finally(() => {
+      claiming = false;
+    });
     await Promise.all(
       [
         ...new Set(
@@ -25,36 +30,44 @@ export function scheduler(
           if (task.agent !== owner || task.state !== "queued") continue;
           const model = mode(task) === "model";
           if (model && !aiEnabled) continue;
-          const lease = work.claim(task.id, day(), model);
+          const lease = await work.claim(task.id, day(), model);
           if (!lease) continue;
-          const stage = (value: string) => {
-            work.progress(task.id, value);
+          const stage = async (value: string) => {
+            await work.progress(task.id, value);
             notify();
           };
-          const timer = setInterval(() => work.beat(task.id), 5000);
+          const timer = setInterval(() => {
+            void work
+              .beat(task.id)
+              .catch(() => console.error("Heartbeat unavailable"));
+          }, 5000);
           let current = "Starting";
           try {
             const result = await run({
               task,
               brief: lease.brief,
-              policy: work.rules.forJob(task.id)?.instructions ?? "",
+              policy: (await work.rules.forJob(task.id))?.instructions ?? "",
               stage: (value) => {
                 current = value;
-                stage(value);
+                void stage(value).catch(() =>
+                  console.error("Progress update failed"),
+                );
               },
             });
             if (task.agent === "Byte" && result.artifact === "patch") {
               if (!result.commit) throw Error("Unverified delivery");
-              work.delivered(task.id, result.commit, result.summary);
+              await work.delivered(task.id, result.commit, result.summary);
             } else {
-              work.progress(task.id, "Complete", result.artifact);
-              work.finish(task.id, 0, result.summary);
+              await work.progress(task.id, "Complete", result.artifact);
+              await work.finish(task.id, 0, result.summary);
             }
           } catch {
             if (
-              work.list().some((t) => t.id === task.id && t.state === "running")
+              (await work.list()).some(
+                (t) => t.id === task.id && t.state === "running",
+              )
             )
-              work.finish(
+              await work.finish(
                 task.id,
                 1,
                 current + " failed · review before retry",

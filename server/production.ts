@@ -1,7 +1,7 @@
 import { singles } from "./singles.ts";
 import { sounds, validTiming } from "./sounds.ts";
 import { decision, impact } from "../packages/core/src/studio.ts";
-import { DatabaseSync } from "node:sqlite";
+import { database } from "./database.ts";
 import { z } from "zod";
 import {
   control,
@@ -77,109 +77,119 @@ function publicationTags(video: z.infer<typeof skit>) {
   }
   return result;
 }
-export function production(path: string, io = { ...editorial, publish }) {
-  const db = new DatabaseSync(path, { timeout: 3000 });
-  const work = openWork(db);
-  const library = catalog(path);
+export async function production(
+  path: string | undefined,
+  io = { ...editorial, publish },
+) {
+  const db = await database(path);
+  const work = await openWork(db);
+  const library = await catalog(path);
   const audio = sounds(db);
-  db.exec(
+  db.fixture(
     "CREATE TABLE IF NOT EXISTS production(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL)",
   );
-  db.exec(
+  db.fixture(
     "CREATE TABLE IF NOT EXISTS directions(id INTEGER PRIMARY KEY,message TEXT NOT NULL,created INTEGER NOT NULL,restored INTEGER REFERENCES directions(id))",
   );
-  db.exec(
+  db.fixture(
     "CREATE TABLE IF NOT EXISTS production_scripts(clip TEXT PRIMARY KEY REFERENCES clips(id),version INTEGER NOT NULL REFERENCES directions(id),scene TEXT NOT NULL,setup TEXT NOT NULL,punchline TEXT NOT NULL)",
   );
-  db.exec(
+  db.fixture(
     "CREATE TABLE IF NOT EXISTS studio_decisions(id INTEGER PRIMARY KEY,data TEXT NOT NULL,approved INTEGER,published INTEGER NOT NULL DEFAULT 0)",
   );
   const releases = singles(db);
   const aggregate = db.prepare(`SELECT
-  (SELECT COUNT(*) FROM plays JOIN clips ON clip=id WHERE published>0) views,
-  (SELECT COUNT(*) FROM plays JOIN clips ON clip=id WHERE published>0 AND loops>0) completed,
-  (SELECT COUNT(*) FROM plays JOIN clips ON clip=id WHERE published>0 AND reason='skip' AND watched<2000 AND loops=0) early,
-  (SELECT COUNT(*) FROM comments JOIN clips ON clip=id WHERE published>0) comments,
-  (SELECT COUNT(*) FROM votes JOIN clips ON clip=id WHERE published>0 AND value='laugh') laughs,
-  (SELECT COUNT(*) FROM votes JOIN clips ON clip=id WHERE published>0 AND value='flat') flat,
-  (SELECT COUNT(*) FROM votes JOIN clips ON clip=id WHERE published>0 AND value='unclear') unclear,
-  (SELECT COUNT(*) FROM votes JOIN clips ON clip=id WHERE published>0 AND value='hot') hot,
-  (SELECT COUNT(*) FROM votes JOIN clips ON clip=id WHERE published>0 AND value='not') negative`);
+  (SELECT COUNT(*) FROM slopskits.plays JOIN slopskits.clips ON clip=id WHERE published>0) views,
+  (SELECT COUNT(*) FROM slopskits.plays JOIN slopskits.clips ON clip=id WHERE published>0 AND loops>0) completed,
+  (SELECT COUNT(*) FROM slopskits.plays JOIN slopskits.clips ON clip=id WHERE published>0 AND reason='skip' AND watched<2000 AND loops=0) early,
+  (SELECT COUNT(*) FROM slopskits.comments JOIN slopskits.clips ON clip=id WHERE published>0) comments,
+  (SELECT COUNT(*) FROM slopskits.votes JOIN slopskits.clips ON clip=id WHERE published>0 AND value='laugh') laughs,
+  (SELECT COUNT(*) FROM slopskits.votes JOIN slopskits.clips ON clip=id WHERE published>0 AND value='flat') flat,
+  (SELECT COUNT(*) FROM slopskits.votes JOIN slopskits.clips ON clip=id WHERE published>0 AND value='unclear') unclear,
+  (SELECT COUNT(*) FROM slopskits.votes JOIN slopskits.clips ON clip=id WHERE published>0 AND value='hot') hot,
+  (SELECT COUNT(*) FROM slopskits.votes JOIN slopskits.clips ON clip=id WHERE published>0 AND value='not') negative`);
   const log = db.prepare(
-    "SELECT data,approved,published FROM studio_decisions ORDER BY id DESC LIMIT 5",
+    "SELECT data,approved,published FROM slopskits.studio_decisions ORDER BY id DESC LIMIT 5",
   );
-  const audienceImpact = () =>
+  const audienceImpact = async () =>
     impact.parse({
-      current: aggregate.get(),
-      decisions: log.all().map((row) => ({
+      current: await aggregate.get(),
+      decisions: (await log.all()).map((row) => ({
         ...decision.parse(JSON.parse(String(row.data))),
         approved: row.approved,
         published: row.published,
       })),
     });
-  const history = () =>
+  const history = async () =>
     versions.parse(
-      db.prepare("SELECT * FROM directions ORDER BY id DESC").all(),
+      await db
+        .prepare("SELECT * FROM slopskits.directions ORDER BY id DESC")
+        .all(),
     );
-  const latest = () =>
-    db
-      .prepare("SELECT id,message FROM directions ORDER BY id DESC LIMIT 1")
+  const latest = async () =>
+    await db
+      .prepare(
+        "SELECT id,message FROM slopskits.directions ORDER BY id DESC LIMIT 1",
+      )
       .get();
-  const read = db.prepare("SELECT data FROM production WHERE id=1");
-  function load() {
-    const raw = read.get()?.data;
+  const read = db.prepare("SELECT data FROM slopskits.production WHERE id=1");
+  async function load() {
+    const raw = (await read.get())?.data;
     return raw ? state.parse(JSON.parse(String(raw))) : null;
   }
-  function save(s: State) {
-    db.prepare("INSERT OR REPLACE INTO production VALUES(1,?)").run(
-      JSON.stringify(s),
-    );
+  async function save(s: State) {
+    await db
+      .prepare(
+        "INSERT INTO slopskits.production VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+      )
+      .run(JSON.stringify(s));
   }
-  function atomic(fn: () => void) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      fn();
-      db.exec("COMMIT");
-    } catch (e) {
-      db.exec("ROLLBACK");
-      throw e;
-    }
-  }
+  const atomic = async <T>(fn: () => Promise<T>) => await db.atomic(fn);
   let busy = false;
-  function command(input: unknown) {
+  async function command(input: unknown) {
     const cmd = control.parse(input);
-    atomic(() => {
-      const s = load();
+    await atomic(async () => {
+      const s = await load();
       if (cmd.action === "save" || cmd.action === "restore") {
         const message =
           cmd.action === "save"
             ? cmd.message
-            : db
-                .prepare("SELECT message FROM directions WHERE id=?")
-                .get(cmd.version)?.message;
+            : (
+                await db
+                  .prepare(
+                    "SELECT message FROM slopskits.directions WHERE id=?",
+                  )
+                  .get(cmd.version)
+              )?.message;
         if (typeof message !== "string") throw Error("Unknown version");
-        if (message !== latest()?.message)
-          db.prepare(
-            "INSERT INTO directions(message,created,restored) VALUES(?,?,?)",
-          ).run(
-            message,
-            Date.now(),
-            cmd.action === "restore" ? cmd.version : null,
-          );
+        if (message !== (await latest())?.message)
+          await db
+            .prepare(
+              "INSERT INTO slopskits.directions(message,created,restored) VALUES(?,?,?)",
+            )
+            .run(
+              message,
+              Date.now(),
+              cmd.action === "restore" ? cmd.version : null,
+            );
         return;
       }
       if (cmd.action === "start") {
-        const version = latest();
+        const version = await latest();
         if (version?.id !== cmd.version) throw Error("Direction changed");
         if (busy || (s && !s.paused && (s.phase !== "done" || s.daily)))
           throw Error("Pause before replacing");
         if (s)
           for (const id of [s.job, ...s.pending.map((p) => p.job)])
             if (id)
-              db.prepare(
-                "UPDATE work SET state='interrupted',finished=?,result='Direction replaced' WHERE id=? AND state='queued'",
-              ).run(Date.now(), id);
-        save(fresh({ ...cmd, message: String(version.message) }, cmd.version));
+              await db
+                .prepare(
+                  "UPDATE slopskits.work SET state='interrupted',finished=?,result='Direction replaced' WHERE id=? AND state='queued'",
+                )
+                .run(Date.now(), id);
+        await save(
+          fresh({ ...cmd, message: String(version.message) }, cmd.version),
+        );
       } else {
         if (!s) throw Error();
         s.paused = cmd.action === "pause";
@@ -187,49 +197,59 @@ export function production(path: string, io = { ...editorial, publish }) {
           s.retry = 0;
           s.attempts = 0;
         }
-        save(s);
+        await save(s);
       }
     });
   }
-  function signals() {
+  async function signals() {
     const caption = db.prepare(
-      "SELECT scene,setup,punchline,sound AS audioId,country,outfit,palette FROM production_scripts LEFT JOIN soundtrack USING(clip) WHERE clip=?",
+      'SELECT scene,setup,punchline,sound AS "audioId",country,outfit,palette FROM slopskits.production_scripts LEFT JOIN slopskits.soundtrack USING(clip) WHERE clip=?',
     );
-    return library
-      .reports()
-      .filter((r) => r.visible)
-      .sort((a, b) => b.published - a.published)
-      .slice(0, 12)
-      .map((r) => ({
-        title: r.title,
-        script: caption.get(r.id),
-        tags: r.tags,
-        niche: r.niche,
-        views: r.views,
-        laughs: r.laughs,
-        unclear: r.unclear,
-        flat: r.flat,
-        uniqueViewers: r.exposed,
-        watchMs: r.average,
-        loops: r.loops,
-        category: r.category,
-        hot: r.hot,
-        not: r.negative,
-        completed: r.completion,
-        early: r.early,
-        feedback: r.comments.slice(0, 2).map((c) => c.message.slice(0, 120)),
-      }));
+    return Promise.all(
+      (await library.reports())
+        .filter((r) => r.visible)
+        .sort((a, b) => b.published - a.published)
+        .slice(0, 12)
+        .map(async (r) => ({
+          title: r.title,
+          script: await caption.get(r.id),
+          tags: r.tags,
+          niche: r.niche,
+          views: r.views,
+          laughs: r.laughs,
+          unclear: r.unclear,
+          flat: r.flat,
+          uniqueViewers: r.exposed,
+          watchMs: r.average,
+          loops: r.loops,
+          category: r.category,
+          hot: r.hot,
+          not: r.negative,
+          completed: r.completion,
+          early: r.early,
+          feedback: r.comments.slice(0, 2).map((c) => c.message.slice(0, 120)),
+        })),
+    );
   }
+  let checking = false;
   async function tick() {
-    if (busy) return;
-    const campaign = load();
+    if (checking) return;
+    checking = true;
+    try {
+      await advance();
+    } finally {
+      checking = false;
+    }
+  }
+  async function advance() {
+    const campaign = await load();
     if (campaign?.paused) return;
     const single =
       !campaign || campaign.phase === "done" || campaign.retry > Date.now()
-        ? releases.next()
+        ? await releases.next()
         : undefined;
-    const checkpoint = (value: State) =>
-      single ? releases.save(single.source, value) : save(value);
+    const checkpoint = async (value: State) =>
+      single ? await releases.save(single.source, value) : await save(value);
     let s: State | null = single
       ? single.data
         ? state.parse(JSON.parse(String(single.data)))
@@ -246,50 +266,56 @@ export function production(path: string, io = { ...editorial, publish }) {
     if (!s || s.paused || s.retry > Date.now()) return;
     if (s.phase === "done") {
       if (!s.daily || s.date === day()) return;
-      const revision = latest();
+      const revision = await latest();
       s = fresh(
         { ...s, message: String(revision?.message ?? s.message) },
         Number(revision?.id ?? s.version),
       );
-      save(s);
+      await save(s);
     }
-    if (!audio.ready()) {
+    if (!(await audio.ready())) {
       if (s.status !== "Waiting for an existing recording") {
         s.status = "Waiting for an existing recording";
-        checkpoint(s);
+        await checkpoint(s);
       }
       return;
     }
     const phase = s.phase;
     const owner = phase === "plan" || phase === "review" ? "Pip" : "Reel";
-    const jobs = work.list();
+    const jobs = await work.list();
     if (jobs.some((t) => t.agent === owner && t.state === "running")) return;
     const current = s.pending[0];
     const video = current && s.videos[current.index];
     const title = labels[phase] + (video ? " · " + video.title : "");
     const previous = current?.job ?? s.job;
     const queued = jobs.find((t) => t.id === previous && t.state === "queued");
-    const job = queued?.id ?? work.queue(owner, title);
+    const job = queued?.id ?? (await work.queue(owner, title));
     if (current) current.job = job;
     else s.job = job;
     busy = true;
     const batch = s;
     const before = structuredClone(batch);
-    const active = () => !load()?.paused;
-    const timer = setInterval(() => work.beat(job), 5000);
+    const active = async () => !(await load())?.paused;
+    const timer = setInterval(() => {
+      void work.beat(job).catch(() => console.error("Heartbeat unavailable"));
+    }, 5000);
     try {
-      atomic(() => {
-        work.start(job);
-        db.prepare(
-          "INSERT INTO runs(id,brief,stage,modelDay) VALUES(?,?,?,?)",
-        ).run(job, batch.message, title, phase === "publish" ? null : day());
+      await atomic(async () => {
+        await work.start(job);
+        await db
+          .prepare(
+            'INSERT INTO slopskits.runs(id,brief,stage,"modelDay") VALUES(?,?,?,?)',
+          )
+          .run(job, batch.message, title, phase === "publish" ? null : day());
         batch.status = title;
-        checkpoint(batch);
+        await checkpoint(batch);
       });
-      const recordings = audio.list().filter((r) => r.seconds > 0);
+      const recordings = (await audio.list()).filter((r) => r.seconds > 0);
       const context = {
         policies:
-          phase === "write" ? work.rules.forJob(job) : work.rules.context(),
+          phase === "write"
+            ? await work.rules.forJob(job)
+            : await work.rules.context(),
         direction: s.message,
         count: s.count,
         audio: recordings
@@ -318,13 +344,13 @@ export function production(path: string, io = { ...editorial, publish }) {
       let summary = "";
       let record: z.infer<typeof decision> | undefined;
       if (phase === "plan") {
-        const audience = signals();
+        const audience = await signals();
         const result = await io.plan({
           ...context,
           audience,
-          staffReports: work.memos(),
-          pendingTasks: work.pendingTasks(),
-          workerRunsToday: work.used(day()),
+          staffReports: await work.memos(),
+          pendingTasks: await work.pendingTasks(),
+          workerRunsToday: await work.used(day()),
         });
         hire = result.hire;
         ruleChanges = result.ruleChanges;
@@ -392,8 +418,7 @@ export function production(path: string, io = { ...editorial, publish }) {
           ...context,
           brief: s.brief,
           videos: s.videos,
-          recentTitles: library
-            .feed()
+          recentTitles: (await library.feed())
             .sort((a, b) => b.published - a.published)
             .slice(0, 20)
             .map((c) => c.title),
@@ -426,16 +451,22 @@ export function production(path: string, io = { ...editorial, publish }) {
           .join("\n");
         s.phase = s.pending.length ? "publish" : "done";
       } else if (current && video) {
-        await io.publish(video, job, current.key, active, audio.track(video));
+        await io.publish(
+          video,
+          job,
+          current.key,
+          active,
+          await audio.track(video),
+        );
         s.pending.shift();
         s.published++;
         summary = "Published · " + video.title;
         if (!s.pending.length) s.phase = "done";
       } else throw Error();
-      atomic(() => {
+      await atomic(async () => {
         if (phase === "plan") {
-          work.rules.recruit(hire, job);
-          work.rules.apply(ruleChanges, job);
+          await work.rules.recruit(hire, job);
+          await work.rules.apply(ruleChanges, job);
         }
         if (task) {
           const brief =
@@ -443,97 +474,113 @@ export function production(path: string, io = { ...editorial, publish }) {
               ? task.brief
               : JSON.stringify({
                   brief: task.brief,
-                  signals: signals().map((r) => ({
+                  signals: (await signals()).map((r) => ({
                     ...r,
                     feedback: r.feedback.length,
                   })),
                 });
           if (
-            !work.revise(task, brief) &&
-            !work
-              .list()
-              .some(
-                (t) =>
-                  t.agent === task.owner &&
-                  t.title === task.title &&
-                  t.state === "running",
-              )
+            !(await work.revise(task, brief)) &&
+            !(await work.list()).some(
+              (t) =>
+                t.agent === task.owner &&
+                t.title === task.title &&
+                t.state === "running",
+            )
           )
-            work.assign(task.owner, task.title, brief, task.priority);
+            await work.assign(task.owner, task.title, brief, task.priority);
         }
         if (record)
           batch.auditId = Number(
-            db
-              .prepare("INSERT INTO studio_decisions(data) VALUES(?)")
-              .run(JSON.stringify(record)).lastInsertRowid,
+            (
+              await db
+                .prepare(
+                  "INSERT INTO slopskits.studio_decisions(data) VALUES(?) RETURNING id",
+                )
+                .run(JSON.stringify(record))
+            ).lastInsertRowid,
           );
         if (batch.auditId && phase === "review")
-          db.prepare("UPDATE studio_decisions SET approved=? WHERE id=?").run(
-            batch.pending.length,
-            batch.auditId,
-          );
+          await db
+            .prepare(
+              "UPDATE slopskits.studio_decisions SET approved=? WHERE id=?",
+            )
+            .run(batch.pending.length, batch.auditId);
         if (batch.auditId && phase === "publish")
-          db.prepare(
-            "UPDATE studio_decisions SET published=published+1 WHERE id=?",
-          ).run(batch.auditId);
+          await db
+            .prepare(
+              "UPDATE slopskits.studio_decisions SET published=published+1 WHERE id=?",
+            )
+            .run(batch.auditId);
         if (phase === "review")
           for (const item of batch.pending) {
-            item.job = work.queue(
+            item.job = await work.queue(
               "Reel",
               "Render and publish · " + batch.videos[item.index]?.title,
             );
           }
         if (phase === "publish" && video && current) {
           const id = "reel-" + job;
-          db.prepare("INSERT INTO draft_media(id,data) VALUES(?,?)").run(
-            job,
-            JSON.stringify(video),
-          );
-          db.prepare(
-            "INSERT INTO clips(id,title,category,niche,tags,published,duration,payoffAt) VALUES(?,?,?,?,?,?,?,?)",
-          ).run(
-            id,
-            video.title,
-            video.category,
-            video.niche,
-            publicationTags(video),
-            Date.now(),
-            video.seconds,
-            Math.floor(video.seconds / 2),
-          );
-          db.prepare(
-            "INSERT INTO video_assets(clip,object_key) VALUES(?,?)",
-          ).run(id, current.key);
-          db.prepare(
-            "INSERT INTO soundtrack(clip,sound,country,outfit,palette) VALUES(?,?,?,?,?)",
-          ).run(id, video.audioId, video.country, video.outfit, video.palette);
-          for (const [i, sound] of video.extra.entries())
-            db.prepare("INSERT INTO extra_sounds VALUES(?,?,?)").run(
+          await db
+            .prepare("INSERT INTO slopskits.draft_media(id,data) VALUES(?,?)")
+            .run(job, JSON.stringify(video));
+          await db
+            .prepare(
+              'INSERT INTO slopskits.clips(id,title,category,niche,tags,published,duration,"payoffAt") VALUES(?,?,?,?,?,?,?,?)',
+            )
+            .run(
               id,
-              i,
-              sound,
+              video.title,
+              video.category,
+              video.niche,
+              publicationTags(video),
+              Date.now(),
+              video.seconds,
+              Math.floor(video.seconds / 2),
             );
-          db.prepare(
-            "INSERT INTO production_scripts(clip,version,scene,setup,punchline) VALUES(?,?,?,?,?)",
-          ).run(id, batch.version, video.scene, video.setup, video.punchline);
+          await db
+            .prepare(
+              "INSERT INTO slopskits.video_assets(clip,object_key) VALUES(?,?)",
+            )
+            .run(id, current.key);
+          await db
+            .prepare(
+              "INSERT INTO slopskits.soundtrack(clip,sound,country,outfit,palette) VALUES(?,?,?,?,?)",
+            )
+            .run(id, video.audioId, video.country, video.outfit, video.palette);
+          for (const [i, sound] of video.extra.entries())
+            await db
+              .prepare("INSERT INTO slopskits.extra_sounds VALUES(?,?,?)")
+              .run(id, i, sound);
+          await db
+            .prepare(
+              "INSERT INTO slopskits.production_scripts(clip,version,scene,setup,punchline) VALUES(?,?,?,?,?)",
+            )
+            .run(id, batch.version, video.scene, video.setup, video.punchline);
         }
-        work.progress(job, "Complete", phase === "publish" ? "mp4" : null);
-        work.finish(job, 0, summary);
+        await work.progress(
+          job,
+          "Complete",
+          phase === "publish" ? "mp4" : null,
+        );
+        await work.finish(job, 0, summary);
         batch.job = null;
         batch.attempts = 0;
         batch.retry = 0;
-        batch.paused = !single && !active();
+        batch.paused = !single && !(await active());
         if (batch.phase === "done") batch.date = day();
         batch.status = labels[batch.phase];
-        checkpoint(batch);
+        await checkpoint(batch);
       });
     } catch {
-      atomic(() => {
-        const saved = single ? before : load();
+      await atomic(async () => {
+        const saved = single ? before : await load();
         if (!saved) return;
         const reason = title + " failed";
-        if (work.list().some((t) => t.id === job && t.state === "running"))
-          work.finish(job, 1, reason);
+        if (
+          (await work.list()).some((t) => t.id === job && t.state === "running")
+        )
+          await work.finish(job, 1, reason);
         saved.attempts++;
         saved.retry =
           Date.now() +
@@ -543,7 +590,7 @@ export function production(path: string, io = { ...editorial, publish }) {
           const item = saved.pending.shift();
           if (item) saved.pending.push(item);
         }
-        checkpoint(saved);
+        await checkpoint(saved);
       });
     } finally {
       clearInterval(timer);
@@ -556,8 +603,8 @@ export function production(path: string, io = { ...editorial, publish }) {
     history,
     command,
     tick,
-    status: () => {
-      const s = load();
+    status: async () => {
+      const s = await load();
       return productionStatus.parse(
         s ? { ...s, complete: s.phase === "done" } : null,
       );

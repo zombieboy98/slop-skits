@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { database } from "../database.ts";
 import { sounds } from "../sounds.ts";
 import { editorial, skit } from "./editorial.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -112,15 +112,16 @@ export async function execute({
       };
     }
     stage("Selecting a recording");
-    const db = new DatabaseSync(process.env.HQ_DB ?? ".data/hq.sqlite");
+    const db = await database(process.env.HQ_DB);
     try {
-      const direction = db
-        .prepare("SELECT id,message FROM directions ORDER BY id DESC LIMIT 1")
+      const direction = await db
+        .prepare(
+          "SELECT id,message FROM slopskits.directions ORDER BY id DESC LIMIT 1",
+        )
         .get();
       if (!direction) throw Error("Company direction required");
       const library = sounds(db);
-      const recordings = library
-        .list()
+      const recordings = (await library.list())
         .filter((r) => r.seconds > 0)
         .slice(0, 30)
         .map(({ id, line, language, country, seconds }) => ({
@@ -165,7 +166,7 @@ export async function execute({
             )[0];
       if (!data) throw Error("Missing script");
       stage("Submitting to Pip for publication");
-      singles(db).submit(task.id, data, Number(direction.id));
+      await singles(db).submit(task.id, data, Number(direction.id));
       return { summary: "Sent to Pip for publication · " + data.title };
     } finally {
       db.close();

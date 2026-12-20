@@ -1,5 +1,5 @@
 import type { Skit } from "./workers/editorial.ts";
-import type { DatabaseSync } from "node:sqlite";
+import type { Store } from "./database.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -9,27 +9,31 @@ import type { IncomingMessage } from "node:http";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
 import { sound, recording } from "../packages/core/src/sounds.ts";
 export const rate = 24000;
-export function sounds(db: DatabaseSync) {
-  db.exec(`CREATE TABLE IF NOT EXISTS sounds(id INTEGER PRIMARY KEY,line TEXT,source TEXT,language TEXT,country TEXT,category TEXT,niche TEXT,pcm BLOB,UNIQUE(line,source));
+export function sounds(db: Store) {
+  db.fixture(`CREATE TABLE IF NOT EXISTS sounds(id INTEGER PRIMARY KEY,line TEXT,source TEXT,language TEXT,country TEXT,category TEXT,niche TEXT,pcm BLOB,UNIQUE(line,source));
  CREATE TABLE IF NOT EXISTS extra_sounds(clip TEXT REFERENCES clips(id),position INTEGER,sound INTEGER REFERENCES sounds(id),PRIMARY KEY(clip,position));
  CREATE TABLE IF NOT EXISTS soundtrack(clip TEXT PRIMARY KEY REFERENCES clips(id),sound INTEGER REFERENCES sounds(id),country TEXT,outfit TEXT,palette TEXT);`);
   const all = db.prepare(
-    "SELECT id,line,source,language,country,category,niche,coalesce(length(pcm),0)/48000.0 seconds,((SELECT count(*) FROM soundtrack WHERE sound=sounds.id)+(SELECT count(*) FROM extra_sounds WHERE sound=sounds.id)) uses FROM sounds ORDER BY uses,id DESC",
+    "SELECT id,line,source,language,country,category,niche,coalesce(length(pcm),0)/48000.0 seconds,((SELECT count(*) FROM slopskits.soundtrack WHERE sound=sounds.id)+(SELECT count(*) FROM slopskits.extra_sounds WHERE sound=sounds.id)) uses FROM slopskits.sounds ORDER BY uses,id DESC",
   );
   return {
-    list: () => recording.array().parse(all.all()),
-    ready: () =>
+    list: async () => recording.array().parse(await all.all()),
+    ready: async () =>
       Boolean(
-        db.prepare("SELECT 1 FROM sounds WHERE length(pcm)>0 LIMIT 1").get(),
+        await db
+          .prepare("SELECT 1 FROM slopskits.sounds WHERE length(pcm)>0 LIMIT 1")
+          .get(),
       ),
-    track(video: Skit) {
-      const available = this.list();
+    async track(video: Skit) {
+      const available = await this.list();
       if (!validTiming(video, available))
         throw Error("Missing or overlapping sound");
-      const clips = [video.audioId, ...video.extra].map((id) => ({
-        pcm: this.read(id),
-        line: available.find((a) => a.id === id)?.line ?? "",
-      }));
+      const clips = await Promise.all(
+        [video.audioId, ...video.extra].map(async (id) => ({
+          pcm: await this.read(id),
+          line: available.find((a) => a.id === id)?.line ?? "",
+        })),
+      );
       const pcm = Buffer.alloc(video.seconds * rate * 2);
       const gap =
         (pcm.length - clips.reduce((n, c) => n + c.pcm.length, 0)) /
@@ -45,17 +49,21 @@ export function sounds(db: DatabaseSync) {
       });
       return { pcm, cues };
     },
-    read(id: number) {
-      const pcm = db.prepare("SELECT pcm FROM sounds WHERE id=?").get(id)?.pcm;
+    async read(id: number) {
+      const pcm = (
+        await db.prepare("SELECT pcm FROM slopskits.sounds WHERE id=?").get(id)
+      )?.pcm;
       if (!(pcm instanceof Uint8Array) || !pcm.length)
         throw Error("Recording unavailable");
       return Buffer.from(pcm);
     },
-    add(input: unknown, pcm: Buffer | null) {
+    async add(input: unknown, pcm: Buffer | null) {
       const r = sound.parse(input);
-      db.prepare(
-        "INSERT INTO sounds(line,source,language,country,category,niche,pcm) VALUES(?,?,?,?,?,?,?) ON CONFLICT(line,source) DO UPDATE SET pcm=excluded.pcm,language=excluded.language,country=excluded.country,category=excluded.category,niche=excluded.niche WHERE sounds.pcm IS NULL",
-      ).run(r.line, r.source, r.language, r.country, r.category, r.niche, pcm);
+      await db
+        .prepare(
+          "INSERT INTO slopskits.sounds(line,source,language,country,category,niche,pcm) VALUES(?,?,?,?,?,?,?) ON CONFLICT(line,source) DO UPDATE SET pcm=excluded.pcm,language=excluded.language,country=excluded.country,category=excluded.category,niche=excluded.niche WHERE sounds.pcm IS NULL",
+        )
+        .run(r.line, r.source, r.language, r.country, r.category, r.niche, pcm);
     },
   };
 }
@@ -117,7 +125,7 @@ export async function importSound(
   }).formData();
   const meta = sound.parse(Object.fromEntries(form));
   const file = form.get("file");
-  library.add(
+  await library.add(
     meta,
     file instanceof File && file.size ? await decodeAudio(file) : null,
   );

@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { Store } from "./database.ts";
 import type { Task } from "../packages/core/src/activity.ts";
 import { checks } from "./checks.ts";
 
@@ -18,17 +18,17 @@ const eligible = (owner: string, title: string) =>
 
 // Called inside the same write transaction as Pip's decision. Only standalone
 // assignments have priorities. Never touch a production checkpoint or a live job.
-export function planning(db: DatabaseSync) {
-  db.exec(
+export function planning(db: Store) {
+  db.fixture(
     "CREATE TABLE IF NOT EXISTS queue_changes(job INTEGER REFERENCES work(id), changed INTEGER, previous TEXT, incoming TEXT)",
   );
-  const pending =
-    db.prepare(`SELECT w.id, coalesce(d.name,w.agent) owner,w.title,p.level priority,r.brief
- FROM work w JOIN priorities p USING(id) JOIN runs r USING(id) LEFT JOIN delegates d ON d.job=w.id
- WHERE w.state='queued' ORDER BY w.id`);
-  function rows() {
-    return pending
-      .all()
+  const pending = db.prepare(
+    `SELECT w.id, coalesce(d.name,w.agent) owner,w.title,p.level priority,r.brief
+ FROM slopskits.work w JOIN slopskits.priorities p USING(id) JOIN slopskits.runs r USING(id) LEFT JOIN slopskits.delegates d ON d.job=w.id
+ WHERE w.state='queued' ORDER BY w.id` + (db.local ? "" : " FOR UPDATE OF w"),
+  );
+  async function rows() {
+    return (await pending.all())
       .map((r) => ({
         id: Number(r.id),
         owner: String(r.owner),
@@ -39,17 +39,17 @@ export function planning(db: DatabaseSync) {
       .filter((t) => eligible(t.owner, t.title));
   }
   return {
-    pendingTasks() {
-      return rows().map(({ id, owner, title, priority }) => ({
+    async pendingTasks() {
+      return (await rows()).map(({ id, owner, title, priority }) => ({
         id,
         owner,
         title,
         priority,
       }));
     },
-    revise(task: Assignment, brief: string) {
+    async revise(task: Assignment, brief: string) {
       if (!eligible(task.owner, task.title)) return;
-      const group = rows().filter(
+      const group = (await rows()).filter(
         (t) =>
           t.owner === task.owner &&
           (task.mergeIds?.includes(t.id) ||
@@ -58,12 +58,14 @@ export function planning(db: DatabaseSync) {
       const first = group[0];
       if (!first) return;
       const now = Date.now();
-      db.prepare("INSERT INTO queue_changes VALUES(?,?,?,?)").run(
-        first.id,
-        now,
-        JSON.stringify(group),
-        JSON.stringify({ task, brief }),
-      );
+      await db
+        .prepare("INSERT INTO slopskits.queue_changes VALUES(?,?,?,?)")
+        .run(
+          first.id,
+          now,
+          JSON.stringify(group),
+          JSON.stringify({ task, brief }),
+        );
       const scope = [
         ...new Set(
           [
@@ -76,30 +78,32 @@ export function planning(db: DatabaseSync) {
         ["High", "Normal", "Low"].find(
           (p) => task.priority === p || group.some((t) => t.priority === p),
         ) ?? task.priority;
-      db.prepare("UPDATE work SET title=? WHERE id=?").run(
-        task.title,
-        first.id,
-      );
-      db.prepare("UPDATE priorities SET level=? WHERE id=?").run(
-        level,
-        first.id,
-      );
-      db.prepare("UPDATE runs SET brief=?,stage=? WHERE id=?").run(
-        scope,
-        "Pip updated scope" +
-          (group.length > 1
-            ? " · merged " +
-              group
-                .slice(1)
-                .map((t) => "#" + t.id)
-                .join(", ")
-            : ""),
-        first.id,
-      );
+      await db
+        .prepare("UPDATE slopskits.work SET title=? WHERE id=?")
+        .run(task.title, first.id);
+      await db
+        .prepare("UPDATE slopskits.priorities SET level=? WHERE id=?")
+        .run(level, first.id);
+      await db
+        .prepare("UPDATE slopskits.runs SET brief=?,stage=? WHERE id=?")
+        .run(
+          scope,
+          "Pip updated scope" +
+            (group.length > 1
+              ? " · merged " +
+                group
+                  .slice(1)
+                  .map((t) => "#" + t.id)
+                  .join(", ")
+              : ""),
+          first.id,
+        );
       for (const item of group.slice(1)) {
-        db.prepare(
-          "UPDATE work SET state='done',finished=?,result=? WHERE id=? AND state='queued'",
-        ).run(now, "Merged by Pip into #" + first.id, item.id);
+        await db
+          .prepare(
+            "UPDATE slopskits.work SET state='done',finished=?,result=? WHERE id=? AND state='queued'",
+          )
+          .run(now, "Merged by Pip into #" + first.id, item.id);
       }
       return first.id;
     },

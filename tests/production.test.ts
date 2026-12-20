@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { database } from "../server/database.ts";
 import { production } from "../server/production.ts";
 import { catalog } from "../server/catalog.ts";
 import type { Skit } from "../server/workers/editorial.ts";
-function setup(t: TestContext) {
+async function setup(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "studio-test-"));
   const file = join(dir, "hq.sqlite");
   const scripts: Skit[] = ["first", "second"].map((title) => ({
@@ -49,8 +49,8 @@ function setup(t: TestContext) {
       return Promise.resolve();
     },
   };
-  const studio = production(file, io);
-  studio.audio.add(
+  const studio = await production(file, io);
+  await studio.audio.add(
     {
       line: "sample",
       source: "https://example.org/recording",
@@ -61,7 +61,7 @@ function setup(t: TestContext) {
     },
     Buffer.alloc(48000, 90),
   );
-  const db = catalog(file);
+  const db = await catalog(file);
   t.after(() => {
     studio.close();
     db.close();
@@ -71,15 +71,15 @@ function setup(t: TestContext) {
 }
 const start = { action: "start", version: 1, count: 2, daily: false };
 await test("direction history is append-only, survives downtime and never starts production by itself", async (t) => {
-  const { file, studio, io } = setup(t);
-  assert.throws(() => studio.command(start));
-  studio.command({ action: "save", message: "Original focus" });
-  studio.command({ action: "save", message: "New audience" });
-  assert.throws(() => studio.command(start));
-  studio.command({ action: "restore", version: 1 });
-  const other = production(file, io);
+  const { file, studio, io } = await setup(t);
+  await assert.rejects(async () => await studio.command(start));
+  await studio.command({ action: "save", message: "Original focus" });
+  await studio.command({ action: "save", message: "New audience" });
+  await assert.rejects(async () => await studio.command(start));
+  await studio.command({ action: "restore", version: 1 });
+  const other = await production(file, io);
   assert.deepEqual(
-    other.history().map((v) => [v.message, v.restored]),
+    (await other.history()).map((v) => [v.message, v.restored]),
     [
       ["Original focus", 1],
       ["New audience", null],
@@ -87,40 +87,40 @@ await test("direction history is append-only, survives downtime and never starts
     ],
   );
   await other.tick();
-  assert.equal(other.status(), null);
+  assert.equal(await other.status(), null);
   other.close();
 });
 await test("only Pip-approved scripts publish, exactly once across restarts and pauses", async (t) => {
-  const { file, studio, db, sent, io } = setup(t);
-  studio.command({ action: "save", message: "Original" });
-  studio.command(start);
+  const { file, studio, db, sent, io } = await setup(t);
+  await studio.command({ action: "save", message: "Original" });
+  await studio.command(start);
   await Promise.all([studio.tick(), studio.tick()]);
   await studio.tick();
   await studio.tick();
-  assert.equal(studio.status()?.rejected, 1);
-  studio.command({ action: "pause" });
-  studio.command({ action: "save", message: "New" });
-  const next = production(file, io);
+  assert.equal((await studio.status())?.rejected, 1);
+  await studio.command({ action: "pause" });
+  await studio.command({ action: "save", message: "New" });
+  const next = await production(file, io);
   await next.tick();
   assert.equal(sent.length, 0);
-  assert.equal(next.status()?.message, "Original");
-  next.command({ action: "resume" });
+  assert.equal((await next.status())?.message, "Original");
+  await next.command({ action: "resume" });
   await next.tick();
   await next.tick();
   next.close();
   assert.equal(sent.length, 1);
-  const added = db.feed().filter((v) => v.id.startsWith("reel-"));
+  const added = (await db.feed()).filter((v) => v.id.startsWith("reel-"));
   assert.equal(added.length, 1);
   assert.equal(added[0]?.duration, 12);
-  assert.equal(studio.audio.list()[0]?.uses, 1);
-  assert.equal(db.publishedKey(added[0]?.id ?? ""), sent[0]);
-  assert.equal(studio.status()?.complete, true);
-  assert.equal(studio.status()?.published, 1);
+  assert.equal((await studio.audio.list())[0]?.uses, 1);
+  assert.equal(await db.publishedKey(added[0]?.id ?? ""), sent[0]);
+  assert.equal((await studio.status())?.complete, true);
+  assert.equal((await studio.status())?.published, 1);
 });
 await test("failed upload stays off feed and retry uses the same key. Daily batches adopt updated direction", async (t) => {
-  const { file, studio, io, db, sent } = setup(t);
-  studio.command({ action: "save", message: "One" });
-  studio.command({ ...start, daily: true });
+  const { file, studio, io, db, sent } = await setup(t);
+  await studio.command({ action: "save", message: "One" });
+  await studio.command({ ...start, daily: true });
   for (let n = 0; n < 3; n++) await studio.tick();
   const upload = io.publish;
   io.publish = (_v, _id, key) => {
@@ -128,37 +128,39 @@ await test("failed upload stays off feed and retry uses the same key. Daily batc
     return Promise.reject(Error("offline"));
   };
   await studio.tick();
-  assert.equal(db.feed().length, 2);
+  assert.equal((await db.feed()).length, 2);
   io.publish = upload;
-  studio.command({ action: "resume" });
+  await studio.command({ action: "resume" });
   await studio.tick();
   assert.equal(sent.length, 2);
   assert.equal(sent[0], sent[1]);
-  assert.equal(db.feed().length, 3);
-  studio.command({ action: "save", message: "Two" });
+  assert.equal((await db.feed()).length, 3);
+  await studio.command({ action: "save", message: "Two" });
   await studio.tick();
-  assert.equal(studio.status()?.message, "One");
-  const sql = new DatabaseSync(file);
-  sql.exec("UPDATE production SET data=json_set(data,'$.date','yesterday')");
+  assert.equal((await studio.status())?.message, "One");
+  const sql = await database(file);
+  await sql.exec(
+    "UPDATE production SET data=json_set(data,'$.date','yesterday')",
+  );
   sql.close();
   await studio.tick();
-  assert.equal(studio.status()?.message, "Two");
+  assert.equal((await studio.status())?.message, "Two");
   await studio.tick();
   await studio.tick();
   await studio.tick();
-  assert.equal(studio.status()?.published, 1);
+  assert.equal((await studio.status())?.published, 1);
   assert.equal(sent.length, 3);
 });
 await test("public impact shows only measured signals and structured decisions", async (t) => {
-  const { studio, db } = setup(t);
-  db.record(
+  const { studio, db } = await setup(t);
+  await db.record(
     { type: "comment", id: "deep", message: "private comment" },
     crypto.randomUUID(),
   );
-  studio.command({ action: "save", message: "private strategy" });
-  studio.command(start);
+  await studio.command({ action: "save", message: "private strategy" });
+  await studio.command(start);
   for (let i = 0; i < 4; i++) await studio.tick();
-  const log = studio.audienceImpact();
+  const log = await studio.audienceImpact();
   assert.equal(log.current.comments, 1);
   assert.equal(log.decisions[0]?.approved, 1);
   assert.equal(log.decisions[0]?.published, 1);
@@ -166,54 +168,62 @@ await test("public impact shows only measured signals and structured decisions",
   assert.doesNotMatch(JSON.stringify(log), /private/);
 });
 await test("link-only library waits before invoking AI, then real audio is required", async (t) => {
-  const { file, studio } = setup(t);
-  const db = new DatabaseSync(file);
-  db.exec("UPDATE sounds SET pcm=NULL");
-  studio.command({ action: "save", message: "PH" });
-  studio.command(start);
+  const { file, studio } = await setup(t);
+  const db = await database(file);
+  await db.exec("UPDATE sounds SET pcm=NULL");
+  await studio.command({ action: "save", message: "PH" });
+  await studio.command(start);
   await studio.tick();
-  assert.match(studio.status()?.status ?? "", /recording/);
-  assert.equal(db.prepare("select count(*) n from work").get()?.n, 0);
-  assert.throws(() => studio.audio.read(1));
+  assert.match((await studio.status())?.status ?? "", /recording/);
+  assert.equal((await db.prepare("select count(*) n from work").get())?.n, 0);
+  await assert.rejects(async () => await studio.audio.read(1));
   db.close();
 });
 
 await test("individual Reel scripts require Pip approval, then publish once with searchable metadata after a restart", async (t) => {
-  const { file, studio, io, db, sent } = setup(t);
-  const sql = new DatabaseSync(file);
+  const { file, studio, io, db, sent } = await setup(t);
+  const sql = await database(file);
   const { openWork } = await import("../server/work.ts");
   const { singles } = await import("../server/singles.ts");
-  const work = openWork(sql);
-  studio.command({ action: "save", message: "Filipino comedy" });
+  const work = await openWork(sql);
+  await studio.command({ action: "save", message: "Filipino comedy" });
   const video = (await io.write())[0];
   assert.ok(video);
-  const submit = () => {
-    const job = work.assign("Reel", "Make a skit", "Use the original line");
-    work.start(job);
-    singles(sql).submit(job, { ...video, tags: "cats, Cats, #PH, office" }, 1);
-    work.finish(job, 0);
+  const submit = async () => {
+    const job = await work.assign(
+      "Reel",
+      "Make a skit",
+      "Use the original line",
+    );
+    await work.start(job);
+    await singles(sql).submit(
+      job,
+      { ...video, tags: "cats, Cats, #PH, office" },
+      1,
+    );
+    await work.finish(job, 0);
   };
-  submit();
+  await submit();
   io.review = () =>
     Promise.resolve([{ index: 0, approved: false, reason: "Needs work" }]);
   await studio.tick();
   await studio.tick();
   assert.equal(sent.length, 0);
-  assert.equal(db.feed().length, 2);
-  submit();
+  assert.equal((await db.feed()).length, 2);
+  await submit();
   io.review = () =>
     Promise.resolve([{ index: 0, approved: true, reason: "Good" }]);
   await studio.tick();
   assert.equal(sent.length, 0);
-  const next = production(file, io);
+  const next = await production(file, io);
   const upload = io.publish;
   io.publish = (_v, _id, key) => {
     sent.push(key);
     return Promise.reject(Error("R2 offline"));
   };
   await next.tick();
-  assert.equal(db.feed().length, 2);
-  sql.exec(
+  assert.equal((await db.feed()).length, 2);
+  await sql.exec(
     "UPDATE single_releases SET retry=0,data=json_set(data,'$.retry',0) WHERE complete=0",
   );
   io.publish = upload;
@@ -221,14 +231,14 @@ await test("individual Reel scripts require Pip approval, then publish once with
   await next.tick();
   assert.equal(sent.length, 2);
   assert.equal(sent[0], sent[1]);
-  const clip = db.reports().find((r) => r.title === "first");
+  const clip = (await db.reports()).find((r) => r.title === "first");
   assert.ok(clip?.visible);
   assert.equal(clip.tags, "PH, cats, office, deep");
   assert.equal(clip.niche, "office");
-  assert.equal(db.publishedKey(clip.id), sent[1]);
-  assert.equal(next.audio.list()[0]?.uses, 1);
-  assert.equal(next.status(), null);
-  assert.equal(db.feed().length, 3);
+  assert.equal(await db.publishedKey(clip.id), sent[1]);
+  assert.equal((await next.audio.list())[0]?.uses, 1);
+  assert.equal(await next.status(), null);
+  assert.equal((await db.feed()).length, 3);
   next.close();
   sql.close();
 });

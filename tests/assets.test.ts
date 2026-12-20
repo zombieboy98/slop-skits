@@ -1,16 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { httpServer } from "../server/http.ts";
 import { once } from "node:events";
 import { catalog } from "../server/catalog.ts";
 import { videoRoutes } from "../server/videos.ts";
 import { review } from "../packages/core/src/catalog.ts";
 
 await test("a stable media link follows domain changes and respects publication", async (t) => {
-  const db = catalog(":memory:");
+  const db = await catalog(":memory:");
   const route = videoRoutes(false, db);
-  const server = createServer((req, res) => {
-    if (!route(req, res)) res.writeHead(404).end();
+  const server = httpServer(async (req, res) => {
+    if (!(await route(req, res))) res.writeHead(404).end();
   });
   const prior = process.env.R2_PUBLIC_URL;
   t.after(() => {
@@ -28,11 +28,14 @@ await test("a stable media link follows domain changes and respects publication"
       redirect: "manual",
       method: "HEAD",
     });
-  assert.throws(() =>
-    db.registerUpload("deep", "https://old.example/video.mp4"),
+  await assert.rejects(
+    async () =>
+      await db.registerUpload("deep", "https://old.example/video.mp4"),
   );
-  assert.throws(() => db.registerUpload("deep", "../secret.mp4"));
-  db.registerUpload("deep", "videos/skit #1.mp4");
+  await assert.rejects(
+    async () => await db.registerUpload("deep", "../secret.mp4"),
+  );
+  await db.registerUpload("deep", "videos/skit #1.mp4");
   for (const origin of ["https://initial.example/", "https://new.example"]) {
     process.env.R2_PUBLIC_URL = origin;
     const response = await load();
@@ -43,8 +46,10 @@ await test("a stable media link follows domain changes and respects publication"
     );
     assert.match(response.headers.get("cache-control") ?? "", /no-store/);
   }
-  const clip = db.reports().find((c) => c.id === "deep");
-  db.save({ ...review.strip().parse(clip), visible: false });
+  const clip = (await db.reports()).find((c) => c.id === "deep");
+  await db.save({ ...review.strip().parse(clip), visible: false });
   assert.equal((await load()).status, 404);
-  assert.throws(() => db.registerUpload("deep", "video.mp4"));
+  await assert.rejects(
+    async () => await db.registerUpload("deep", "video.mp4"),
+  );
 });

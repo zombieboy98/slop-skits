@@ -11,7 +11,7 @@ export async function publish(
   video: Skit,
   id: number,
   key: string,
-  active: () => boolean,
+  active: () => Promise<boolean>,
   track: { pcm: Buffer; cues: { line: string; start: number; end: number }[] },
 ) {
   const { client, url, origin } = bucketObject(configuration(), key);
@@ -48,7 +48,7 @@ export async function publish(
   if (!stdout.split(/\r?\n/).includes("frame=" + video.seconds * 18))
     throw Error("Incomplete render");
   const body = await readFile(file);
-  if (!active()) throw Error("Paused");
+  if (!(await active())) throw Error("Paused");
   const put = await client.fetch(url, {
     method: "PUT",
     body: new Uint8Array(body),
@@ -70,7 +70,7 @@ export async function publish(
       read.status !== 206 ||
       read.headers.get("content-range") !== "bytes 0-31/" + body.length ||
       !Buffer.from(await read.arrayBuffer()).equals(body.subarray(0, 32)) ||
-      !active()
+      !(await active())
     )
       throw Error("Playback unavailable");
   } catch (error) {

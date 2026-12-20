@@ -1,6 +1,6 @@
 import { meter } from "./tokens.ts";
 import { openWork } from "./work.ts";
-import { DatabaseSync } from "node:sqlite";
+import { database } from "./database.ts";
 import {
   inbox,
   submission,
@@ -19,24 +19,29 @@ function initial(message: string): Discussion {
     pending: null,
   };
 }
-export function openInbox(path: string) {
-  const db = new DatabaseSync(path, { timeout: 3000 });
-  const work = openWork(db);
-  db.exec(`
+export async function openInbox(path?: string) {
+  const db = await database(path);
+  const work = await openWork(db);
+  db.fixture(`
  CREATE TABLE IF NOT EXISTS discussions(id INTEGER PRIMARY KEY REFERENCES requests(id),revision INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL);`);
 
   const create = db.prepare(
-    "INSERT OR IGNORE INTO discussions(id,data) VALUES(?,?)",
+    "INSERT INTO slopskits.discussions(id,data) VALUES(?,?) ON CONFLICT DO NOTHING",
   );
-  for (const row of db
+  for (const row of await db
     .prepare(
-      "SELECT id,message FROM requests WHERE id NOT IN (SELECT id FROM discussions)",
+      "SELECT id,message FROM slopskits.requests WHERE id NOT IN (SELECT id FROM slopskits.discussions)",
     )
     .all())
-    create.run(row.id ?? null, JSON.stringify(initial(String(row.message))));
+    await create.run(
+      row.id ?? null,
+      JSON.stringify(initial(String(row.message))),
+    );
   const query =
-    "SELECT r.id,r.message,r.created,d.revision,d.data FROM requests r JOIN discussions d ON r.id=d.id";
-  function read(rows: ReturnType<ReturnType<typeof db.prepare>["all"]>) {
+    "SELECT r.id,r.message,r.created,d.revision,d.data FROM slopskits.requests r JOIN slopskits.discussions d ON r.id=d.id";
+  function read(
+    rows: Awaited<ReturnType<ReturnType<typeof db.prepare>["all"]>>,
+  ) {
     return inbox.parse(
       rows.map((r) => ({
         ...r,
@@ -44,49 +49,51 @@ export function openInbox(path: string) {
       })),
     );
   }
-  function save(id: number, thread: Discussion) {
-    db.prepare(
-      "UPDATE discussions SET revision=revision+1,data=? WHERE id=?",
-    ).run(JSON.stringify(thread), id);
+  async function save(id: number, thread: Discussion) {
+    await db
+      .prepare(
+        "UPDATE slopskits.discussions SET revision=revision+1,data=? WHERE id=?",
+      )
+      .run(JSON.stringify(thread), id);
   }
-  function queuePlan(id: number, thread: Discussion) {
+  async function queuePlan(id: number, thread: Discussion) {
     for (const task of thread.reply.plan) {
       const title = task.title + " · Brief #" + id;
-      if (work.revise({ ...task, title }, thread.reply.brief)) continue;
-      work.assign(task.owner, title, thread.reply.brief, task.priority);
+      if (await work.revise({ ...task, title }, thread.reply.brief)) continue;
+      await work.assign(task.owner, title, thread.reply.brief, task.priority);
     }
     thread.approved = true;
   }
-  function atomic<T>(fn: () => T) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      const result = fn();
-      db.exec("COMMIT");
-      return result;
-    } catch (e) {
-      db.exec("ROLLBACK");
-      throw e;
-    }
-  }
+  const atomic = async <T>(fn: () => Promise<T>) => await db.atomic(fn);
   return {
     work,
     tokens: meter(db),
-    add(input: unknown) {
-      return atomic(() => {
+    async add(input: unknown) {
+      return await atomic(async () => {
         const { message } = submission.parse(input);
         const id = Number(
-          db
-            .prepare("INSERT INTO requests(message,created) VALUES (?,?)")
-            .run(message, Date.now()).lastInsertRowid,
+          (
+            await db
+              .prepare(
+                "INSERT INTO slopskits.requests(message,created) VALUES (?,?) RETURNING id",
+              )
+              .run(message, Date.now())
+          ).lastInsertRowid,
         );
-        create.run(id, JSON.stringify(initial(message)));
+        await create.run(id, JSON.stringify(initial(message)));
         return id;
       });
     },
-    act(input: unknown) {
-      return atomic(() => {
+    async act(input: unknown) {
+      return await atomic(async () => {
         const { id, revision, answer, approve } = action.parse(input);
-        const row = read(db.prepare(query + " WHERE r.id=?").all(id))[0];
+        const row = read(
+          await db
+            .prepare(
+              query + " WHERE r.id=?" + (db.local ? "" : " FOR UPDATE OF d"),
+            )
+            .all(id),
+        )[0];
         if (
           !row ||
           revision !== row.revision ||
@@ -102,7 +109,7 @@ export function openInbox(path: string) {
             !thread.reply.plan.length
           )
             throw Error("Still clarifying");
-          queuePlan(id, thread);
+          await queuePlan(id, thread);
         } else if (answer) {
           thread.turns.push({
             question: thread.reply.question || "Revision requested",
@@ -111,19 +118,25 @@ export function openInbox(path: string) {
           thread.reply = fallback(row.message, thread.turns);
           thread.source = "local";
         }
-        save(id, thread);
+        await save(id, thread);
         return id;
       });
     },
-    schedule(id: number) {
-      return atomic(() => {
-        const r = read(db.prepare(query + " WHERE r.id=?").all(id))[0];
+    async schedule(id: number) {
+      return await atomic(async () => {
+        const r = read(
+          await db
+            .prepare(
+              query + " WHERE r.id=?" + (db.local ? "" : " FOR UPDATE OF d"),
+            )
+            .all(id),
+        )[0];
         if (!r || r.thread.approved || r.thread.pending) return;
-        r.thread.pending = work.queue(
+        r.thread.pending = await work.queue(
           "Pip",
           "Clarify brief #" + id + " · " + r.message.slice(0, 95),
         );
-        save(id, r.thread);
+        await save(id, r.thread);
       });
     },
     async ask(
@@ -134,16 +147,24 @@ export function openInbox(path: string) {
       ) => Promise<ResponsePlan>,
       notify: () => void,
     ) {
-      const row = atomic(() => {
-        const r = read(db.prepare(query + " WHERE r.id=?").all(id))[0];
+      const row = await atomic(async () => {
+        const r = read(
+          await db
+            .prepare(
+              query + " WHERE r.id=?" + (db.local ? "" : " FOR UPDATE OF d"),
+            )
+            .all(id),
+        )[0];
         if (!r || r.thread.approved || !r.thread.pending) return;
-        work.start(r.thread.pending);
+        await work.start(r.thread.pending);
         return r;
       });
       if (!row || !row.thread.pending) return;
       const job = row.thread.pending;
       notify();
-      const timer = setInterval(() => work.beat(job), 5000);
+      const timer = setInterval(() => {
+        void work.beat(job).catch(() => console.error("Heartbeat unavailable"));
+      }, 5000);
       try {
         row.thread.reply = await ask(row.message, row.thread.turns);
         row.thread.source = "codex";
@@ -152,21 +173,21 @@ export function openInbox(path: string) {
       } finally {
         clearInterval(timer);
       }
-      atomic(() => {
+      await atomic(async () => {
         if (
           row.thread.source === "codex" &&
           !row.thread.reply.question &&
           row.thread.reply.brief.trim()
         ) {
-          db.exec("SAVEPOINT policy_update");
+          await db.exec("SAVEPOINT policy_update");
           try {
-            work.rules.recruit(row.thread.reply.hire, job);
+            await work.rules.recruit(row.thread.reply.hire, job);
             for (const task of row.thread.reply.plan)
-              work.rules.current(task.owner);
-            work.rules.apply(row.thread.reply.ruleChanges, job);
-            db.exec("RELEASE policy_update");
+              await work.rules.current(task.owner);
+            await work.rules.apply(row.thread.reply.ruleChanges, job);
+            await db.exec("RELEASE policy_update");
           } catch {
-            db.exec("ROLLBACK TO policy_update; RELEASE policy_update");
+            await db.exec("ROLLBACK TO policy_update; RELEASE policy_update");
             row.thread.reply = {
               question:
                 "The rules changed or the version was invalid. What should I reconsider?",
@@ -178,7 +199,7 @@ export function openInbox(path: string) {
             };
           }
         }
-        work.finish(
+        await work.finish(
           job,
           row.thread.source === "codex" ? 0 : 1,
           row.thread.source === "codex"
@@ -193,17 +214,23 @@ export function openInbox(path: string) {
             row.thread.reply.plan.length ||
             row.thread.reply.ruleChanges.length)
         )
-          queuePlan(id, row.thread);
+          await queuePlan(id, row.thread);
         row.thread.pending = null;
-        save(id, row.thread);
+        await save(id, row.thread);
       });
       notify();
     },
-    list() {
-      db.exec(`UPDATE discussions SET data=json_set(data,'$.pending',NULL),revision=revision+1
-      WHERE json_extract(data,'$.pending') IN (SELECT id FROM work WHERE state='interrupted')`);
+    async list() {
+      await db.exec(
+        db.local
+          ? `UPDATE discussions SET data=json_set(data,'$.pending',NULL),revision=revision+1
+      WHERE json_extract(data,'$.pending') IN (SELECT id FROM work WHERE state='interrupted')`
+          : `UPDATE slopskits.discussions SET data=jsonb_set(data::jsonb,'{pending}','null')::text,revision=revision+1 WHERE (data::jsonb->>'pending')::int IN (SELECT id FROM slopskits.work WHERE state='interrupted')`,
+      );
 
-      return read(db.prepare(query + " ORDER BY r.id DESC LIMIT 100").all());
+      return read(
+        await db.prepare(query + " ORDER BY r.id DESC LIMIT 100").all(),
+      );
     },
     close() {
       db.close();

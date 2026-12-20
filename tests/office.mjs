@@ -7,13 +7,13 @@ import { tmpdir } from "node:os";
 import { openInbox } from "../server/store.ts";
 const dir = mkdtempSync(tmpdir() + "/office-");
 const db = dir + "/fixture.sqlite";
-const fixture = openInbox(db);
-const id = fixture.work.queue("Byte", "Build the mobile feed");
-fixture.work.start(id);
-fixture.work.queue("Byte", "Check layout");
-fixture.work.queue("Reel", "Animate the next skit");
-fixture.work.queue("Byte", "Analyze viewing patterns");
-fixture.work.queue("Byte", "Deploy the public feed");
+const fixture = await openInbox(db);
+const id = await fixture.work.queue("Byte", "Build the mobile feed");
+await fixture.work.start(id);
+await fixture.work.queue("Byte", "Check layout");
+await fixture.work.queue("Reel", "Animate the next skit");
+await fixture.work.queue("Byte", "Analyze viewing patterns");
+await fixture.work.queue("Byte", "Deploy the public feed");
 const server = spawn(process.execPath, ["server/main.ts"], {
   env: {
     ...process.env,
@@ -61,13 +61,15 @@ try {
     "outputs/1.mp4",
   ]) {
     assert.equal(
-      (await page.request.get("http://127.0.0.1:4793/api/" + path)).status(),
+      await (
+        await page.request.get("http://127.0.0.1:4793/api/" + path)
+      ).status(),
       401,
     );
   }
   for (const path of ["inbox", "production", "screening", "readiness"]) {
     assert.equal(
-      (
+      await (
         await page.request.post("http://127.0.0.1:4793/api/" + path, {
           data: {},
           headers: { "X-Studio-Control": "1", "X-Studio-Check": "1" },
@@ -124,7 +126,7 @@ try {
         .getByText("Check layout", { exact: true })
         .waitFor();
       const sha = "abcdef12".repeat(5);
-      fixture.work.delivered(id, sha, "Shipped");
+      await fixture.work.delivered(id, sha, "Shipped");
       const commit = page.getByRole("link", { name: /View commit abcdef12/ });
       assert.equal(
         await commit.getAttribute("href"),
@@ -175,7 +177,9 @@ try {
   }
   await page.getByText("Approve & queue").click();
   await page.getByText("BRIEF #1 · Queued").waitFor();
-  assert.ok(fixture.work.list().some((t) => t.title.includes("Brief #1")));
+  assert.ok(
+    (await fixture.work.list()).some((t) => t.title.includes("Brief #1")),
+  );
   await page.getByLabel("Close", { exact: true }).click();
   await page.getByRole("button", { name: "Lock", exact: true }).click();
   await page.getByText("Brainstorm with Pip").waitFor({ state: "hidden" });
@@ -184,7 +188,7 @@ try {
     async () => (await fetch("/api/session")).status === 401,
   );
   assert.equal(
-    (await page.request.get("http://127.0.0.1:4793/api/inbox")).status(),
+    await (await page.request.get("http://127.0.0.1:4793/api/inbox")).status(),
     401,
   );
   console.log("Office smoke test passed");

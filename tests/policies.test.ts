@@ -10,14 +10,14 @@ import { publicJob } from "../server/public-studio.ts";
 await test("Pip hires a specialist, revises rules and restores an earlier version across restarts", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "staff-"));
   const path = join(dir, "hq.sqlite");
-  let studio = openInbox(path);
+  let studio = await openInbox(path);
   t.after(() => {
     studio.close();
     rmSync(dir, { recursive: true, force: true });
   });
   async function decide(changes: Partial<ResponsePlan>) {
-    const id = studio.add({ message: "Consider this feedback" });
-    studio.schedule(id);
+    const id = await studio.add({ message: "Consider this feedback" });
+    await studio.schedule(id);
     await studio.ask(
       id,
       () =>
@@ -33,7 +33,7 @@ await test("Pip hires a specialist, revises rules and restores an earlier versio
       () => {},
     );
   }
-  const original = studio.work.rules.current("Byte");
+  const original = await studio.work.rules.current("Byte");
   await decide({
     hire: {
       name: "Luna",
@@ -66,9 +66,9 @@ await test("Pip hires a specialist, revises rules and restores an earlier versio
     ],
   });
   studio.close();
-  studio = openInbox(path);
-  assert.equal(studio.work.rules.current("Byte").version, 2);
-  assert.equal(studio.work.rules.team()[0]?.name, "Luna");
+  studio = await openInbox(path);
+  assert.equal((await studio.work.rules.current("Byte")).version, 2);
+  assert.equal((await studio.work.rules.team())[0]?.name, "Luna");
   const calls: string[] = [];
   const tick = scheduler(
     studio.work,
@@ -85,9 +85,9 @@ await test("Pip hires a specialist, revises rules and restores an earlier versio
     "Report completion rates.",
     "Run targeted regression tests.",
   ]);
-  assert.equal(studio.work.memos()[0]?.result, "Private findings");
+  assert.equal((await studio.work.memos())[0]?.result, "Private findings");
   assert.doesNotMatch(
-    JSON.stringify(studio.work.list().map(publicJob)),
+    JSON.stringify((await studio.work.list()).map(publicJob)),
     /Private findings|Run targeted/,
   );
   await decide({
@@ -102,15 +102,17 @@ await test("Pip hires a specialist, revises rules and restores an earlier versio
     ],
   });
   studio.close();
-  studio = openInbox(path);
-  const rule = studio.work.rules.current("Byte");
+  studio = await openInbox(path);
+  const rule = await studio.work.rules.current("Byte");
   assert.equal(rule.version, 3);
   assert.equal(rule.instructions, original.instructions);
-  const job = studio.work.list().find((j) => j.agent === "Byte");
+  const job = (await studio.work.list()).find((j) => j.agent === "Byte");
   assert.equal(job?.ruleVersion, 2);
   assert.equal(
-    studio.work.rules.forJob(job?.id ?? 0)?.instructions,
+    (await studio.work.rules.forJob(job?.id ?? 0))?.instructions,
     "Run targeted regression tests.",
   );
-  assert.throws(() => studio.work.assign("Ghost", "Unregistered"));
+  await assert.rejects(
+    async () => await studio.work.assign("Ghost", "Unregistered"),
+  );
 });
