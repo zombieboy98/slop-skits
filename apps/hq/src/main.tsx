@@ -19,7 +19,7 @@ import { Readiness } from "./Readiness";
 import { Screening } from "./Screening";
 import { Clapperboard } from "lucide-react";
 import { Queue, TaskIcon } from "./Queue";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Bot,
@@ -135,6 +135,7 @@ function App() {
   const [draft, edit] = useState("");
   const [status, set] = useState("");
   const [guided, guide] = useState(false);
+  const members = useMemo(() => [...staff, ...team], [team]);
   const pm = staff[0];
   useEffect(() => {
     if (ready) scene.current?.setTime(time);
@@ -154,7 +155,7 @@ function App() {
     void import("./view")
       .then(({ mount }) => {
         if (alive && el.current) {
-          scene.current = mount(el.current, inspect);
+          scene.current = mount(el.current, inspect, members);
           loaded(true);
         }
       })
@@ -171,21 +172,30 @@ function App() {
     return () => {
       alive = false;
       scene.current?.dispose();
+      scene.current = null;
+      loaded(false);
       window.removeEventListener("keydown", escape);
     };
-  }, []);
+  }, [members]);
   useEffect(() => {
     function receive(data: unknown, online: boolean) {
       const d = spectator.parse(data);
       setTime(d.time);
       report(d.impact);
-      setTeam(
-        d.team.map((r) => ({
-          ...r,
-          x: 0,
-          color: "#96d9ff",
-          detail: "Specialist reporting to Pip. Shares Byte’s worker slot.",
-        })),
+      setTeam((old) =>
+        old.length === d.team.length &&
+        old.every(
+          (member, i) =>
+            member.name === d.team[i]?.name && member.role === d.team[i]?.role,
+        )
+          ? old
+          : d.team.map((r, i) => ({
+              ...r,
+              x: 10 + i * 5,
+              color: ["#96caff", "#bba2ff", "#9be594"][i % 3] ?? "#96caff",
+              detail:
+                r.role + " · Reports findings and recommendations to Pip.",
+            })),
       );
       if (!founder || hosted) {
         setJobs(d.tasks);
@@ -352,21 +362,8 @@ function App() {
         <Audience data={audience} close={() => showImpact(false)} />
       )}
       {login && <Login close={() => promptLogin(false)} enter={enter} />}
-      {team.length > 0 && (
-        <details className="specialists">
-          <summary>Specialists · {team.length}</summary>
-          {team.map((m) => (
-            <button key={m.name} onClick={() => inspect(m)}>
-              <Bot size={16} />
-              {m.name} · {m.role} ·{" "}
-              {jobs.find((j) => j.agent === m.name && !j.finished)?.state ??
-                "Idle"}
-            </button>
-          ))}
-        </details>
-      )}
       <Queue
-        members={[...staff, ...team]}
+        members={members}
         jobs={jobs}
         inspect={inspect}
         budget={
@@ -390,7 +387,7 @@ function App() {
         {founder && !hosted && <Readiness connected={connected} />}
       </section>
       <div className="world" ref={el}>
-        {staff.map((p) => {
+        {members.map((p) => {
           const running =
             connected &&
             jobs.find((t) => t.agent === p.name && t.state === "running");

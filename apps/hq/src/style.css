@@ -580,26 +580,6 @@ header .floor-link {
 .sounds summary {
   padding-block: 4px;
 }
-.specialists {
-  position: absolute;
-  bottom: 105px;
-  left: 2%;
-  z-index: 2;
-  background: #1c1b2cf5;
-  border-radius: 12px;
-  max-height: 35dvh;
-  overflow: auto;
-  max-width: 62vw;
-}
-.specialists summary {
-  padding: 12px;
-  cursor: pointer;
-  color: #96d9ff;
-}
-.specialists button {
-  font-size: 12px;
-  width: 100%;
-}
 .tag.resting {
   background: none;
   border: 0;

@@ -2,8 +2,12 @@ import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { wallClock } from "./wall-clock";
 import { floor } from "./floor";
-import { staff, type Employee } from "./staff";
-export function mount(el: HTMLDivElement, select: (person: Employee) => void) {
+import type { Employee } from "./staff";
+export function mount(
+  el: HTMLDivElement,
+  select: (person: Employee) => void,
+  staff: Employee[],
+) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -11,15 +15,18 @@ export function mount(el: HTMLDivElement, select: (person: Employee) => void) {
   const canvas = renderer.domElement;
   el.prepend(canvas);
   const scene = new T.Scene();
-  const { world: office, hands, monitors, heads } = floor();
+  const { world: office, hands, monitors, heads } = floor(staff);
+  const center = (staff.length - 3) * 2.5;
   const clock = wallClock();
   office.add(clock.face);
   const sun = new T.DirectionalLight("#ffe3bf", 2.18);
-  sun.position.set(-4, 11, 6);
+  sun.position.set(center - 4, 11, 6);
+  sun.target.position.x = center;
+  scene.add(sun.target);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
-    left: -11,
-    right: 11,
+    left: -11 - center,
+    right: 11 + center,
     bottom: -10,
     top: 10,
   });
@@ -27,8 +34,9 @@ export function mount(el: HTMLDivElement, select: (person: Employee) => void) {
   sun.shadow.normalBias = 0.018;
   scene.add(office, sun, new T.HemisphereLight("#fff4fc", "#ecb0cb", 1.88));
   const camera = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 100);
-  camera.position.set(3, 15, 21);
+  camera.position.set(3 + center, 15, 21);
   const controls = new OrbitControls(camera, canvas);
+  controls.target.x = center;
   controls.target.y = 1.25;
   controls.minZoom = 0.7;
   controls.maxZoom = 4;
@@ -48,7 +56,7 @@ export function mount(el: HTMLDivElement, select: (person: Employee) => void) {
   function resize() {
     const w = el.clientWidth,
       h = el.clientHeight;
-    const size = Math.max(9.6, (6.45 * w) / h);
+    const size = Math.max(9.6 + center, (6.45 * w) / h);
     Object.assign(camera, {
       left: -size,
       right: size,

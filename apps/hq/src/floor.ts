@@ -1,8 +1,8 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { deskPlate } from "./wall-clock";
-import { staff } from "./staff";
-export function floor() {
+import type { Employee } from "./staff";
+export function floor(staff: Employee[]) {
   const world = new T.Group();
   const heads = new Map<string, T.Mesh>();
   const hands: { mesh: T.Mesh; side: number; name: string }[] = [];
@@ -64,23 +64,32 @@ export function floor() {
         );
     box(x, h, z, w, 0.14, d, oak);
   }
-  box(0, -0.32, 0, 15.6, 0.62, 8.8, ink);
-  box(0, -0.17, 0, 15.55, 0.18, 8.76, wood);
+  const extra = staff.length - 3,
+    center = extra * 2.5,
+    width = 15.6 + extra * 5;
+  box(center, -0.32, 0, width, 0.62, 8.8, ink);
+  box(center, -0.17, 0, width - 0.05, 0.18, 8.76, wood);
+  const boards = 5 + extra * 2,
+    plank = (width - 0.2) / boards;
   for (let j = 0; j < 22; j++)
-    for (let i = 0; i < 5; i++)
+    for (let i = 0; i < boards; i++)
       box(
-        -6.16 + i * 3.08,
+        -7.7 + (i + 0.5) * plank,
         0,
         -4.095 + j * 0.39,
-        3.067,
+        plank - 0.013,
         0.08,
         0.381,
         ["#ca8d65", "#d99c70", "#dfaa7d", "#ce966c"][(i * 7 + j * 3) % 4] ??
           oak,
       );
-  box(0, 1.74, -4.24, 15.6, 3.5, 0.22, plum);
-  box(0, 3.51, -4.24, 15.65, 0.13, 0.3, ink);
-  for (const x of [-7.67, -2.5, 2.5, 7.67]) {
+  box(center, 1.74, -4.24, width, 3.5, 0.22, plum);
+  box(center, 3.51, -4.24, width + 0.05, 0.13, 0.3, ink);
+  for (const x of [
+    -7.67,
+    ...staff.slice(1).map((p) => p.x - 2.5),
+    7.67 + extra * 5,
+  ]) {
     box(x, 1.5, -2.14, 0.16, 3, 4.19, plum);
     box(x, 3, -2.14, 0.23, 0.12, 4.22, ink);
     box(x, 1.52, -0.05, 0.2, 3, 0.19, wood);
@@ -95,7 +104,7 @@ export function floor() {
       4.06,
       0.012,
       3.24,
-      x === 0 ? "#935275" : x < 0 ? "#c68943" : "#3d7f83",
+      x > 5 ? "#4c5d96" : x === 0 ? "#935275" : x < 0 ? "#c68943" : "#3d7f83",
     );
     box(
       x,
@@ -104,7 +113,7 @@ export function floor() {
       4.84,
       3.35,
       0.08,
-      x === 0 ? "#985574" : x < 0 ? "#bc7752" : "#376477",
+      x > 5 ? "#465283" : x === 0 ? "#985574" : x < 0 ? "#bc7752" : "#376477",
     );
     box(x, 3.25, -3.99, 4.65, 0.06, 0.11, color);
     if (x >= 0) {
@@ -138,6 +147,40 @@ export function floor() {
           0.05,
           i % 3 ? color : paper,
         );
+    } else if (x > 5) {
+      // Research board and reading nook
+      for (let i = 0; i < 7; i++) {
+        const height = 0.24 + ((i * 5) % 7) * 0.16;
+        box(
+          x - 1 + i * 0.33,
+          1.38 + height / 2,
+          -3.82,
+          0.21,
+          height,
+          0.06,
+          i === 5 ? "#ffd077" : color,
+        );
+      }
+      box(x, 0.08, 2.15, 4, 0.05, 3.3, "#454174");
+      box(x, 0.11, 2.15, 3.78, 0.04, 3.08, "#7772ae");
+      table(x + 0.67, 2.18, 1.7, 1.24, 0.66);
+      for (let i = 0; i < 3; i++) {
+        box(
+          x + 0.35,
+          0.79 + i * 0.14,
+          2.22,
+          0.68,
+          0.13,
+          0.49,
+          i === 1 ? paper : color,
+          i * 0.17,
+        );
+      }
+      plant(x + 1.16, 2.1, 0.73, 0.52);
+      box(x - 1, 0.45, 2.16, 1.24, 0.67, 1.14, "#4277a6");
+      box(x - 1, 0.85, 1.66, 1.24, 0.97, 0.29, color);
+      for (const a of [-1, 1])
+        box(x - 1 + a * 0.57, 0.71, 2.23, 0.2, 0.51, 1, color);
     } else {
       for (let i = 0; i < 8; i++)
         box(

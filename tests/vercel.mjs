@@ -47,6 +47,7 @@ try {
   let online = true;
   let lostSave = false;
   let tasks = [];
+  const team = [];
   const refresh = () =>
     page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await page.route("**/api/**", async (route) => {
@@ -55,7 +56,7 @@ try {
     calls.add(url.pathname);
     if (url.pathname === "/api/studio")
       return route.fulfill({
-        json: { team: [], tasks, impact: await floor.audienceImpact() },
+        json: { team, tasks, impact: await floor.audienceImpact() },
         headers: { "X-Studio-Online": String(online) },
       });
     const request = new Request(url, {
@@ -158,6 +159,27 @@ try {
   tasks = [];
   await refresh();
   await page.getByText(/LIVE ACTIVITY/).waitFor({ state: "attached" });
+  team.push({ name: "Echo", role: "Researcher" });
+  await refresh();
+  const echo = page.getByRole("button", { name: /Echo · Researcher · Idle/ });
+  await echo.waitFor();
+  await page.waitForFunction(
+    () => document.querySelectorAll(".tag")[3]?.style.left,
+  );
+  await page.screenshot({ path: ".data/echo-mobile.png" });
+  await echo.click();
+  await page.getByRole("heading", { name: "Echo" }).waitFor();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForFunction(
+    () => document.querySelector("canvas")?.clientWidth === 1280,
+  );
+  await page.screenshot({ path: ".data/echo-desktop.png" });
+  const tag = await echo.boundingBox();
+  await page.mouse.click(tag.x + 10, tag.y + 105);
+  await page.getByRole("heading", { name: "Echo" }).waitFor();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
   assert(!calls.has("/api/inbox"));
   assert.equal(
     (await inbox.fetch(new Request(base + "/api/inbox"))).status,
