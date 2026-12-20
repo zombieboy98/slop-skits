@@ -1,3 +1,4 @@
+import { publicOutcome } from "./outcomes.ts";
 import type { Task } from "../packages/core/src/activity.ts";
 import { classify } from "../packages/core/src/kinds.ts";
 const labels = {
@@ -20,6 +21,16 @@ export function publicJob(t: Task): Task {
     title = "Write batch scripts";
   if (t.agent === "Reel" && t.title.startsWith("Render and publish · "))
     title = "Render and publish a skit";
+  if (t.agent === "Byte") {
+    if (/\becho\b/i.test(t.title)) title = "Echo’s Studio workspace";
+    else if (/\baudio\b/i.test(t.title)) title = "Audio library and discovery";
+    else if (/\b(zzz|blocked)\b/i.test(t.title))
+      title = "Agent waiting indicators";
+    else if (/\b(history|commit)\b/i.test(t.title))
+      title = "Task history and commits";
+    else if (/\b(studio|floor)\b/i.test(t.title)) title = "Studio floor";
+    else if (/\b(feed|playback)\b/i.test(t.title)) title = "Video feed";
+  }
   return {
     id: t.id,
     agent: t.agent,
@@ -30,7 +41,7 @@ export function publicJob(t: Task): Task {
     title,
     priority: t.priority,
     commit: t.commit,
-    result: null,
+    result: publicOutcome(t),
     stage: null,
     artifact: null,
   };

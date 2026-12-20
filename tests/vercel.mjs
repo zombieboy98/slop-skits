@@ -169,6 +169,8 @@ try {
   await page.screenshot({ path: ".data/echo-mobile.png" });
   await echo.click();
   await page.getByRole("heading", { name: "Echo" }).waitFor();
+  await page.getByText("Unlock full history").click();
+  await page.getByRole("button", { name: "Cancel sign in" }).click();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForFunction(
@@ -192,6 +194,26 @@ try {
       )
     ).status,
     401,
+  );
+  const shipped = await worker.work.assign(
+    "Byte",
+    "Give Echo a dedicated research room",
+  );
+  await worker.work.start(shipped);
+  await worker.work.delivered(
+    shipped,
+    "abcdef12".repeat(5),
+    "Added a live research desk with keyboard and monitor interactions.",
+  );
+  const failed = await worker.work.assign(
+    "Byte",
+    "Fix research desk layout on mobile",
+  );
+  await worker.work.start(failed);
+  await worker.work.finish(
+    failed,
+    1,
+    "Validating patch failed. The proposed edit did not match exactly one source location.",
   );
   await page.getByText("Message PM").click();
   const password = page.getByLabel("Founder password");
@@ -243,6 +265,19 @@ try {
     (c) => c.name === "__Host-slopskits",
   );
   assert(token?.secure && token.httpOnly && token.sameSite === "Strict");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: /Byte · Developer · Idle/ }).click();
+  await page.getByText("Give Echo a dedicated research room").waitFor();
+  await page.screenshot({ path: ".data/echo-history.png" });
+  await page.getByRole("button", { name: "Failed 1" }).click();
+  assert.equal(await page.locator(".entry").count(), 1);
+  await page.getByRole("button", { name: "Commits 1" }).click();
+  assert.equal(
+    await page
+      .getByRole("link", { name: /View commit abcdef12/ })
+      .getAttribute("href"),
+    "https://github.com/zombieboy98/slop-skits/commit/" + "abcdef12".repeat(5),
+  );
   await page.getByRole("button", { name: "Close", exact: true }).click();
   const locked = page.waitForResponse(
     (r) =>

@@ -90,6 +90,7 @@ function App() {
   function enter() {
     unlock(true);
     promptLogin(false);
+    if (person) return;
     select(pm);
     talk(true);
   }
@@ -197,7 +198,8 @@ function App() {
                 r.role + " · Reports findings and recommendations to Pip.",
             })),
       );
-      if (!founder || hosted) {
+      if (hosted) connect(online);
+      if (!founder) {
         setJobs(d.tasks);
         setBudget("Public activity · private briefs hidden");
         connect(online);
@@ -228,6 +230,7 @@ function App() {
     if (!founder) return;
     if (hosted) {
       const privateData = snapshot.pick({
+        tasks: true,
         inbox: true,
         directions: true,
         production: true,
@@ -238,6 +241,8 @@ function App() {
         4000,
         (body) => {
           const data = privateData.parse(body);
+          setJobs(data.tasks);
+          setBudget("Founder activity");
           setAudioReady(data.audioReady);
           setCampaign(data.production);
           setHistory(data.directions);
@@ -361,7 +366,13 @@ function App() {
       {panel && audience && (
         <Audience data={audience} close={() => showImpact(false)} />
       )}
-      {login && <Login close={() => promptLogin(false)} enter={enter} />}
+      {login && (
+        <Login
+          history={!!person}
+          close={() => promptLogin(false)}
+          enter={enter}
+        />
+      )}
       <Queue
         members={members}
         jobs={jobs}
@@ -462,8 +473,12 @@ function App() {
           }}
         />
       )}
-      {person && (
-        <aside aria-label={person.role}>
+      {person && !login && (
+        <aside
+          key={person.name + String(chat)}
+          className={chat ? "" : "desk-panel"}
+          aria-label={person.role}
+        >
           <button aria-label="Close" onClick={() => select(undefined)}>
             <X />
           </button>
@@ -567,7 +582,20 @@ function App() {
                     ))}
                 </details>
               )}
-              <Terminal person={person} tasks={jobs} connected={connected} />
+              {!founder && (
+                <button
+                  className="history-login"
+                  onClick={() => promptLogin(true)}
+                >
+                  Unlock full history
+                </button>
+              )}
+              <Terminal
+                local={!hosted}
+                person={person}
+                tasks={jobs}
+                connected={connected}
+              />
               <button className="cta" onClick={message}>
                 {person === pm ? "Open founder inbox" : "Request work via Pip"}
               </button>

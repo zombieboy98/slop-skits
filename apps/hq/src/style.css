@@ -244,42 +244,6 @@ article p {
 .running {
   color: #7befc6;
 }
-.terminal {
-  font:
-    13px/1.6 ui-monospace,
-    monospace;
-  background: #0d0e18;
-  padding: 16px;
-  border: 1px solid #ffffff20;
-  border-radius: 12px;
-  margin: 20px 0;
-  overflow-wrap: anywhere;
-}
-.prompt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.group {
-  margin-top: 17px;
-  border-top: 1px solid #ffffff18;
-}
-.group h3 {
-  font-size: 12px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-}
-.group em {
-  color: #ffd077;
-}
-.entry {
-  margin: 10px 0;
-}
-.terminal p,
-.state {
-  font-size: 11px;
-  margin: 4px 0;
-}
 .queued {
   color: #ffd077;
 }

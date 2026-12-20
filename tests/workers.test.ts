@@ -123,3 +123,36 @@ await test("Byte implements requests mentioning deployment and keeps advisory ta
   assert.equal(memoType("Prepare deployment checklist"), "deployment");
   assert.equal(memoType("Research mobile usage"), "research");
 });
+await test("public history shows safe failure causes and distinguishes a checklist from a commit", async () => {
+  const { publicJob } = await import("../server/public-studio.ts");
+  const db = await openInbox(":memory:");
+  const id = await db.work.assign("Byte", "Give Echo a room, private words");
+  await scheduler(
+    db.work,
+    true,
+    () => {},
+    ({ stage }) => {
+      stage("Validating patch");
+      return Promise.reject(Error("Expected one match"));
+    },
+  )();
+  const task = (await db.work.list()).find((t) => t.id === id);
+  assert.ok(task);
+  assert.match(publicJob(task).result ?? "", /exactly one/);
+  assert.doesNotMatch(
+    JSON.stringify(
+      publicJob({ ...task, result: "Validating patch failed. private words" }),
+    ),
+    /private words/,
+  );
+  assert.equal(
+    publicJob({
+      ...task,
+      state: "done",
+      result: "Checklist only · no deployment",
+      artifact: "txt",
+    }).result,
+    "Checklist only · no deployment",
+  );
+  db.close();
+});

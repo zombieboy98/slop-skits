@@ -3,10 +3,12 @@ import { LockKeyhole, X } from "lucide-react";
 import type { Impact } from "../../../packages/core/src/studio.ts";
 
 export function Login({
+  history,
   close,
   enter,
 }: {
   close: () => void;
+  history: boolean;
   enter: () => void;
 }) {
   const [status, set] = useState("");
@@ -42,10 +44,11 @@ export function Login({
         <X size={16} />
       </button>
       <LockKeyhole color="#ffcb68" />
-      <h2>Message Pip</h2>
+      <h2>{history ? "Full task history" : "Message Pip"}</h2>
       <p>
-        Founder access is required to direct the team. Everyone can follow the
-        work and rate skits on the feed.
+        {history
+          ? "Sign in as founder to see task titles, results and failure details."
+          : "Founder access is required to direct the team. Everyone can follow the work and rate skits on the feed."}
       </p>
       <form
         onSubmit={(e) => {
@@ -65,7 +68,7 @@ export function Login({
           />
         </label>
         <button className="cta" disabled={status === "Checking…"}>
-          Unlock Pip
+          {history ? "Unlock history" : "Unlock Pip"}
         </button>
         <p role="status">{status}</p>
       </form>

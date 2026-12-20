@@ -1,5 +1,6 @@
 import type { openWork } from "../work.ts";
 import { execute, mode } from "./dispatch.ts";
+import { failureDetail } from "../outcomes.ts";
 import { day } from "../day.ts";
 export { day };
 export function scheduler(
@@ -60,17 +61,13 @@ export function scheduler(
               await work.progress(task.id, "Complete", result.artifact);
               await work.finish(task.id, 0, result.summary);
             }
-          } catch {
+          } catch (error) {
             if (
               (await work.list()).some(
                 (t) => t.id === task.id && t.state === "running",
               )
             )
-              await work.finish(
-                task.id,
-                1,
-                current + " failed · review before retry",
-              );
+              await work.finish(task.id, 1, failureDetail(current, error));
           } finally {
             clearInterval(timer);
             notify();

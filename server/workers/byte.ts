@@ -117,6 +117,7 @@ export async function byte(
   );
   if (!stdout.trim()) throw Error("Empty patch");
   symlinkSync(resolve("node_modules"), join(dir, "node_modules"), "dir");
+  stage("Checking TypeScript");
   await execute(resolve("node_modules/.bin/tsc"), ["--noEmit"], opts);
   writeFileSync(file, stdout);
   return { summary: plan.summary, subject: plan.subject };

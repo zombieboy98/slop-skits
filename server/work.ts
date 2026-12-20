@@ -28,12 +28,6 @@ export async function openWork(db: Store) {
   const expire = db.prepare(
     "UPDATE slopskits.work SET state='interrupted',finished=?,result='Worker heartbeat lost' WHERE state='running' AND heartbeat<?",
   );
-  const recent =
-    db.prepare(`SELECT id,coalesce((SELECT name FROM slopskits.delegates WHERE job=work.id),agent) agent,title,CASE WHEN state='done' AND started IS NULL AND result LIKE 'Merged by Pip into #%' THEN 'merged' ELSE state END state,created,started,finished,result,(SELECT sha FROM slopskits.deliveries WHERE job=work.id) "commit",(SELECT version FROM slopskits.job_rules WHERE job=work.id) "ruleVersion",coalesce((SELECT level FROM slopskits.priorities WHERE id=work.id),'Normal') priority,(SELECT stage FROM slopskits.runs WHERE runs.id=work.id) stage,(SELECT artifact FROM slopskits.runs WHERE runs.id=work.id) artifact FROM slopskits.work WHERE finished IS NULL OR id IN
- (SELECT id FROM slopskits.work WHERE agent='Pip' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 50)
- OR id IN (SELECT id FROM slopskits.work WHERE agent='Byte' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 50)
- OR id IN (SELECT id FROM slopskits.work WHERE agent='Reel' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 50)
- ORDER BY finished DESC NULLS LAST, CASE WHEN state='queued' THEN 1 ELSE 0 END,id ASC`);
   return {
     ...planning(db),
     async queued(pip: boolean) {
@@ -182,14 +176,24 @@ export async function openWork(db: Store) {
     },
     async list(now = Date.now()) {
       await expire.run(now, now - 30000);
-      const ranks = { High: 0, Normal: 1, Low: 2 };
-      return tasks
-        .parse(await recent.all())
-        .sort((a, b) =>
-          a.state === "queued" && b.state === "queued"
-            ? ranks[a.priority] - ranks[b.priority] || a.id - b.id
-            : 0,
-        );
+      return readTasks(db);
     },
   };
+}
+
+export async function readTasks(db: Store) {
+  const recent =
+    db.prepare(`SELECT id,coalesce((SELECT name FROM slopskits.delegates WHERE job=work.id),agent) agent,title,CASE WHEN state='done' AND started IS NULL AND result LIKE 'Merged by Pip into #%' THEN 'merged' ELSE state END state,created,started,finished,result,(SELECT sha FROM slopskits.deliveries WHERE job=work.id) "commit",(SELECT version FROM slopskits.job_rules WHERE job=work.id) "ruleVersion",coalesce((SELECT level FROM slopskits.priorities WHERE id=work.id),'Normal') priority,(SELECT stage FROM slopskits.runs WHERE runs.id=work.id) stage,(SELECT artifact FROM slopskits.runs WHERE runs.id=work.id) artifact FROM slopskits.work WHERE finished IS NULL OR id IN
+ (SELECT id FROM slopskits.work WHERE agent='Pip' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 50)
+ OR id IN (SELECT id FROM slopskits.work WHERE agent='Byte' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 50)
+ OR id IN (SELECT id FROM slopskits.work WHERE agent='Reel' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 50)
+ ORDER BY finished DESC NULLS LAST, CASE WHEN state='queued' THEN 1 ELSE 0 END,id ASC`);
+  const ranks = { High: 0, Normal: 1, Low: 2 };
+  return tasks
+    .parse(await recent.all())
+    .sort((a, b) =>
+      a.state === "queued" && b.state === "queued"
+        ? ranks[a.priority] - ranks[b.priority] || a.id - b.id
+        : 0,
+    );
 }
