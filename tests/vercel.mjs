@@ -3,8 +3,9 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import feed from "../api/feed.ts";
-import media from "../api/media/[file].ts";
+import studio from "../api/studio.mjs";
+import feed from "../api/feed.mjs";
+import media from "../api/media/[file].mjs";
 import { database } from "../server/database.ts";
 import { production } from "../server/production.ts";
 const dir = mkdtempSync(tmpdir() + "/hosted-");
@@ -20,6 +21,11 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
+  assert.equal(
+    (await studio.fetch(new Request(base + "/api/studio", { method: "POST" })))
+      .status,
+    405,
+  );
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.on("pageerror", (e) => console.error(e.message));
   page.setDefaultTimeout(12000);

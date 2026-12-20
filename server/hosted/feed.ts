@@ -1,4 +1,4 @@
-import { catalog } from "../server/catalog.ts";
+import { catalog } from "../catalog.ts";
 import { z } from "zod";
 const headers = { "Cache-Control": "no-store" };
 export default {

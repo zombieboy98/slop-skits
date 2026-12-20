@@ -1,4 +1,4 @@
-import { connection } from "../server/database.ts";
+import { connection } from "../database.ts";
 export default {
   async fetch(req: Request) {
     if (req.method !== "GET") return new Response(null, { status: 405 });

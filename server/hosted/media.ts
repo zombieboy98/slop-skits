@@ -1,5 +1,5 @@
-import { assetUrl } from "../../server/assets.ts";
-import { catalog } from "../../server/catalog.ts";
+import { assetUrl } from "../assets.ts";
+import { catalog } from "../catalog.ts";
 export default {
   async fetch(req: Request) {
     if (!["GET", "HEAD"].includes(req.method))
