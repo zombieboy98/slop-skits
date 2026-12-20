@@ -109,3 +109,17 @@ await test("Byte requires a verified commit for patch completion", async () => {
   assert.equal(tasks.find((t) => t.id === next)?.state, "failed");
   db.close();
 });
+
+await test("Byte implements requests mentioning deployment and keeps advisory tasks separate", async () => {
+  const { memoType } = await import("../server/workers/dispatch.ts");
+  for (const title of [
+    "Give Echo a room, test and deploy",
+    "Show Echo on the Studio floor. Test on mobile",
+    "Fix Echo’s room and verify GitHub deployment",
+  ]) {
+    assert.equal(memoType(title), null);
+    assert.equal(classify("Byte", title), "Development");
+  }
+  assert.equal(memoType("Prepare deployment checklist"), "deployment");
+  assert.equal(memoType("Research mobile usage"), "research");
+});

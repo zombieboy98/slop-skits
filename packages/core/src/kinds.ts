@@ -19,6 +19,13 @@ export function classify(owner: string, title: string): Kind {
     return "Analysis";
   if (owner === "Pip") return "Planning";
   if (
+    owner === "Byte" &&
+    /^(build|implement|add|fix|create|update|design|automate|enable|give|show|replace|improve|refactor|make|change|remove|move|integrate|support|redesign)\b/i.test(
+      title,
+    )
+  )
+    return "Development";
+  if (
     /\b(deploy\w*|publish\w*|push to|release|migrate|migration|rollback)\b/i.test(
       title,
     )

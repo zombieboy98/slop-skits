@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { classify } from "../../packages/core/src/kinds.ts";
+
 import type { Task } from "../../packages/core/src/activity.ts";
 import { structured } from "../model.ts";
 import { deliveryBase, deliver } from "./delivery.ts";
@@ -25,6 +25,21 @@ export type Output = {
   artifact?: NonNullable<Task["artifact"]>;
 };
 import { checks } from "../checks.ts";
+export function memoType(title: string) {
+  if (
+    /^(deploy|publish|push|release|migrate|rollback|prepare (?:a |the )?(?:deployment|release))\b/i.test(
+      title,
+    )
+  )
+    return "deployment";
+  if (
+    /^(research|investigate|analy[sz]e|benchmark|survey|audit|review|report|prepare (?:a |the )?(?:report|memo))\b/i.test(
+      title,
+    )
+  )
+    return "research";
+  return null;
+}
 export function mode(t: Task) {
   if (t.agent === "Byte" && checks.test(t.title)) return "checks";
   if (t.agent === "Reel" && t.title.startsWith("Render: ")) return "render";
@@ -65,19 +80,8 @@ export async function execute({
       writeFileSync(out + ".txt", result.memo);
       return { summary: result.memo, artifact: "txt" };
     }
-    const category = classify(task.agent, task.title);
-    if (
-      task.agent === "Byte" &&
-      mode(task) === "model" &&
-      ((category === "Deployment" &&
-        !/^(build|implement|add|fix|create|update|design|automate|enable)\b/i.test(
-          task.title,
-        )) ||
-        (["Analysis", "Research"].includes(category) &&
-          !/^(build|implement|add|fix|create|update|design|render)\b/i.test(
-            task.title,
-          )))
-    ) {
+    const memo = memoType(task.title);
+    if (task.agent === "Byte" && memo) {
       stage("Preparing review notes");
       const notes = await structured(
         folder,
@@ -88,7 +92,7 @@ export async function execute({
       writeFileSync(out + ".txt", notes.memo);
       return {
         summary:
-          category === "Deployment"
+          memo === "deployment"
             ? "Checklist only · no deployment"
             : "Memo ready for review",
         artifact: "txt",
