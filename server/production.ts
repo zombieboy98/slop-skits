@@ -1,3 +1,5 @@
+import { payoffAt } from "./skit.ts";
+import { lineup, locations } from "./storyboard.ts";
 import { singles } from "./singles.ts";
 import { sounds, validTiming } from "./sounds.ts";
 import { decision, impact } from "../packages/core/src/studio.ts";
@@ -95,7 +97,9 @@ export async function production(
   const atomic = async <T>(fn: () => Promise<T>) => await db.atomic(fn);
   async function signals() {
     const caption = db.prepare(
-      'SELECT scene,setup,punchline,sound AS "audioId",country,outfit,palette FROM slopskits.production_scripts LEFT JOIN slopskits.soundtrack USING(clip) WHERE clip=?',
+      `SELECT scene,setup,punchline,sound AS "audioId",country,outfit,palette,
+ (SELECT COUNT(*) FROM slopskits.extra_sounds e WHERE e.clip=production_scripts.clip)+1 AS "recordingCount",
+ (SELECT COALESCE(SUM(length(pcm)),0)/48000.0 FROM slopskits.sounds WHERE id=soundtrack.sound OR id IN (SELECT sound FROM slopskits.extra_sounds e WHERE e.clip=production_scripts.clip)) AS "recordedSeconds" FROM slopskits.production_scripts LEFT JOIN slopskits.soundtrack USING(clip) WHERE clip=?`,
     );
     return Promise.all(
       (await library.reports())
@@ -249,6 +253,8 @@ export async function production(
           ...context,
           policies: await work.rules.context(),
           audience,
+          scenes: await lineup(db, s.count),
+          locations,
           staffReports: await work.memos(),
           pendingTasks: await work.pendingTasks(),
           workerRunsToday: await work.used(day()),
@@ -309,6 +315,7 @@ export async function production(
         const scripts = await io.write({
           direction: s.message,
           audio: context.audio,
+          scenes: await lineup(db, s.count),
           count: s.count,
           brief: s.brief,
           playbook: await work.rules.forJob(job),
@@ -405,7 +412,7 @@ export async function production(
               publicationTags(video),
               Date.now(),
               video.seconds,
-              Math.floor(video.seconds / 2),
+              payoffAt(video.seconds),
             );
           await db
             .prepare(

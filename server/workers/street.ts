@@ -1,3 +1,5 @@
+import { setPieces } from "./sets.ts";
+import type { Skit } from "../skit.ts";
 const colors = {
   mango: "#fcbf41",
   ube: "#a489fc",
@@ -37,23 +39,32 @@ function character(
   style: Wardrobe,
   flip: number,
   react: boolean,
+  mouth: number,
+  speaking: boolean,
+  look: number,
 ) {
   const cloth = colors[style.palette];
-  const lift = react ? 13 : 0;
-  const nod = react ? -9 : 3 * Math.sin(t);
+  const lift = react ? 10 + 3 * Math.sin(t * 6) : 3 * Math.sin(t * 3);
+  const nod = (react ? -8 : 0) + 4 * Math.sin(t * 3);
+  const hair = ["#372739", "#482338", "#33243b", "#55342b"][look % 4];
+  const skin = ["#d99464", "#b86e4d", "#efa777"][look % 3];
   return `<g transform="translate(${x} 370) scale(${flip} 1)" stroke="#372739" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
  <ellipse cy="145" rx="56" ry="8" fill="#9c6355" stroke="none"/>
  <path d="M-20 68V135M19 68V135" stroke="#ac6040" stroke-width="18"/>
  <path d="M-33 141h30M9 141h30" stroke="#365271" stroke-width="13"/>
  <rect x="-36" y="40" width="72" height="51" rx="12" fill="#394567"/>
  <path d="M-29 -41L-46 55H42L27 -41Z" fill="${cloth}"/>
- <path d="M-29 -26L-51 29M27 -25L47 4L63 ${-8 - lift * 2}" fill="none" stroke="#ca8357" stroke-width="15"/>
- ${style.outfit === "jersey" ? '<text x="0" y="28" text-anchor="middle" font-family="Arial" font-weight="bold" font-size="34" stroke="none" fill="#fff">23</text>' : '<path d="M-45 -11L-32 -37H30L46 -11L25 -4H-25Z" fill="' + cloth + '"/><path d="M-28 10H28M-30 25H30" stroke="#fcecca" stroke-width="7"/>'}
+ <path d="M-29 -26L-51 29M27 -25L47 4L63 ${-8 - lift * 2}" fill="none" stroke="${skin}" stroke-width="15"/>
+ ${style.outfit === "jersey" ? '<text transform="scale(' + flip + ' 1)" x="0" y="28" text-anchor="middle" font-family="Arial" font-weight="bold" font-size="34" stroke="none" fill="#fff">23</text>' : '<path d="M-45 -11L-32 -37H30L46 -11L25 -4H-25Z" fill="' + cloth + '"/><path d="M-28 10H28M-30 25H30" stroke="#fcecca" stroke-width="7"/>'}
  <g transform="translate(0 ${-74 - lift}) rotate(${nod})">
- <rect x="-47" y="-53" width="99" height="104" rx="42" fill="#d99464"/>
- <path d="M-47 -3Q-74 -70 3 -68Q60 -72 55 -31Q25 -12 -15 -34L-31 -1Z" fill="#372739"/>
+ <rect x="-47" y="-53" width="99" height="104" rx="42" fill="${skin}"/>
+ ${look % 4 === 1 ? '<circle cx="-42" cy="-52" r="29" fill="#482338"/>' : ""}
+ <path d="M-47 -3Q-74 -70 3 -68Q60 -72 55 -31Q25 -12 -15 -34L-31 -1Z" fill="${hair}"/>
+ ${look % 4 === 2 ? '<path d="M-54 -40Q-40 -100 30 -64L54 -34Z" fill="#de464c"/><path d="M10 -35H69" stroke="#f84947" stroke-width="9"/>' : ""}
+ ${look % 4 === 3 ? '<g fill="none" stroke-width="3"><circle cx="5" cy="0" r="14"/><circle cx="37" cy="0" r="13"/><path d="M19 0H24"/></g>' : ""}
+ ${speaking ? '<path d="M-11 -101H13L1 -85Z" fill="#ffdd55" stroke-width="3"/>' : ""}
  <path d="M-6 -11l14 -3M32 -13l10 1"/><circle cx="5" cy="1" r="${react ? 5 : 3}"/><circle cx="37" cy="1" r="${react ? 5 : 3}"/>
- <path d="${react ? "M8 19Q21 43 34 19Z" : "M10 23Q20 27 31 21"}" fill="#fff3da"/>
+ ${mouth > 0 ? `<ellipse cx="20" cy="23" rx="${8 + mouth * 4}" ry="${2 + mouth * 10}" fill="#70253d"/>` : '<path d="M10 23Q20 27 31 21" fill="none"/>'}
  </g></g>`;
 }
 const props = {
@@ -84,27 +95,93 @@ const props = {
   none: "",
 };
 export function street(
-  t: number,
+  scene: Skit["scene"],
+  seconds: number,
   style: Wardrobe,
-  reveal: boolean,
   prop: keyof typeof props,
   elapsed: number,
+  speaker: number,
+  mouth: number,
 ) {
-  return (
-    background +
-    character(89, t, style, 1, !reveal) +
-    character(
-      267,
-      t + 1,
-      {
-        palette: style.palette === "coral" ? "pandan" : "coral",
-        outfit: style.outfit === "jersey" ? "pambahay" : "jersey",
-      },
-      -1,
-      reveal,
-    ) +
-    (reveal
-      ? `<g transform="translate(180 387) scale(${Math.min(1, elapsed * 4) * (1 + 0.06 * Math.sin(t * 4))})">${props[prop]}</g>`
-      : "")
+  const { back, front, left, right, scale, lift, jump } = setPieces(
+    scene,
+    seconds,
+    elapsed,
+    props[prop],
+    background,
   );
+  const cut = elapsed >= 0;
+  const variant = [
+    "jeepney",
+    "beach",
+    "office",
+    "karaoke",
+    "court",
+    "store",
+  ].indexOf(scene);
+  function actor(side: number) {
+    const x = side ? right : left;
+    const talking = side === speaker;
+    const shrug =
+      cut && !talking
+        ? Math.sin(elapsed * 12) * Math.exp(-elapsed * 1.6) * 16
+        : 0;
+    const y = lift + (side ? 0 : jump) + shrug;
+    const pose =
+      scene === "karaoke"
+        ? side
+          ? 0.72
+          : 1.18
+        : scene === "office"
+          ? side
+            ? 0.83
+            : 1.1
+          : 1;
+    const lean =
+      scene === "karaoke" && !side
+        ? 6 * Math.sin(seconds * 5)
+        : scene === "jeepney"
+          ? 3 * Math.cos(seconds * 6)
+          : cut && !talking
+            ? (side ? 8 : -8) * Math.exp(-elapsed * 1.5)
+            : 0;
+    const look = (variant + side * 3) % 4;
+    const outfit: Wardrobe = side
+      ? {
+          palette: style.palette === "coral" ? "pandan" : "coral",
+          outfit: style.outfit === "jersey" ? "pambahay" : "jersey",
+        }
+      : style;
+    return `<g transform="translate(${x} ${370 + y}) rotate(${lean}) scale(${scale * pose * (talking ? 1.045 : 1)}) translate(${-x} -370)">${character(x, seconds + side, outfit, side ? -1 : 1, cut && !talking, talking ? mouth : 0, talking, look)}</g>`;
+  }
+  const talking = speaker >= 0;
+  const close =
+    talking &&
+    (scene === "office" || scene === "karaoke") &&
+    Math.abs(elapsed) > 0.95;
+  const chase = scene === "beach" && cut && !talking;
+  const camera = chase
+    ? 1.65
+    : close
+      ? 1.52
+      : seconds < 0.7
+        ? 1.12 - (0.12 * seconds) / 0.7
+        : cut
+          ? 1 + 0.09 * Math.exp(-elapsed * 2)
+          : talking
+            ? 1.055
+            : 1;
+  const focus = chase
+    ? 180 + 121 * Math.sin(elapsed * 1.9)
+    : speaker === 0
+      ? left
+      : speaker === 1
+        ? right
+        : 180;
+  const dx = Math.max(
+    360 * (1 - camera),
+    Math.min(0, (close || chase ? 180 : focus) - focus * camera),
+  );
+  const dy = chase ? 320 - 440 * camera : close ? -57 : 324 * (1 - camera);
+  return `<g transform="translate(${dx} ${dy}) scale(${camera})">${back + actor(0) + actor(1) + front}</g>`;
 }

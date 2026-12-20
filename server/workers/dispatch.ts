@@ -1,3 +1,4 @@
+import { lineup, sequences } from "../storyboard.ts";
 import { database } from "../database.ts";
 import { sounds } from "../sounds.ts";
 import { editorial, skit } from "./editorial.ts";
@@ -135,7 +136,8 @@ export async function execute({
           country,
           seconds,
         }));
-      const first = recordings[0];
+      const scenes = await lineup(db, 1);
+      const first = sequences(recordings).entries().next().value;
       if (!first) throw Error("No recording");
       const [, setup, punchline] =
         task.title
@@ -145,25 +147,26 @@ export async function execute({
       const data =
         mode(task) === "render"
           ? skit.parse({
-              scene: "store",
-              reveal: "none",
-              extra: [],
+              scene: scenes[0],
+              reveal: "receipt",
+              extra: first[0].split("-").slice(1).map(Number),
               outfit: "jersey",
               palette: "mango",
               title: setup,
               setup,
               punchline,
               category: "Comedy",
-              niche: "Sari-sari store",
-              tags: "Filipino comedy, sari-sari store, situational humor",
+              niche: scenes[0],
+              tags: "Filipino comedy, situational humor",
               country: "PH",
-              audioId: first.id,
-              seconds: Math.max(10, Math.ceil(first.seconds)),
+              audioId: Number(first[0].split("-")[0]),
+              seconds: first[1],
             })
           : (
               await editorial.write({
                 count: 1,
                 audio: recordings,
+                scenes,
                 direction: direction.message,
                 brief: JSON.stringify({ assignment: task.title, brief }),
                 playbook: { instructions: policy },

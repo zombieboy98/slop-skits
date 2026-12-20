@@ -1,3 +1,4 @@
+import { payoffAt } from "../skit.ts";
 import { readFile, mkdir } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -23,7 +24,7 @@ export async function publish(
   await render(video, file, {
     ...video,
     ...track,
-    payoff: Math.floor(video.seconds / 2),
+    payoff: payoffAt(video.seconds),
   });
   const { stdout } = await promisify(execFile)(
     ffmpeg.path,

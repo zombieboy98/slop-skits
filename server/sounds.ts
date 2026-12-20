@@ -35,16 +35,15 @@ export function sounds(db: Store) {
         })),
       );
       const pcm = Buffer.alloc(video.seconds * rate * 2);
-      const gap =
-        (pcm.length - clips.reduce((n, c) => n + c.pcm.length, 0)) /
-        (clips.length + 1);
-      let at = Math.floor(gap / 2) * 2;
+      const spare = pcm.length - clips.reduce((n, c) => n + c.pcm.length, 0);
+      let at = Math.min(Math.round(rate * 0.35) * 2, Math.floor(spare / 6) * 2);
+      const gap = Math.floor((spare - at) / (2 * clips.length)) * 2;
       const cues = clips.map((c) => {
         const start = at / (rate * 2);
         c.pcm.copy(pcm, at);
         at += c.pcm.length;
         const end = at / (rate * 2);
-        at += Math.floor(gap / 2) * 2;
+        at += gap;
         return { start, end, line: c.line };
       });
       return { pcm, cues };

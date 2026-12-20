@@ -1,6 +1,15 @@
 import { z } from "zod";
 export const script = z.object({
-  scene: z.enum(["orbit", "deep", "store"]),
+  scene: z.enum([
+    "orbit",
+    "deep",
+    "store",
+    "jeepney",
+    "court",
+    "karaoke",
+    "office",
+    "beach",
+  ]),
   setup: z.string().trim().min(1).max(72),
   punchline: z.string().trim().min(1).max(72),
 });
@@ -19,3 +28,7 @@ export const skit = script.extend({
   tags: z.string().trim().min(1).max(250),
 });
 export type Skit = z.infer<typeof skit>;
+
+export function payoffAt(seconds: number) {
+  return Math.round(seconds * 0.4);
+}

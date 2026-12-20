@@ -1,3 +1,4 @@
+import { payoffAt } from "./skit.ts";
 import { objectKey } from "./assets.ts";
 import { database } from "./database.ts";
 import { existsSync } from "node:fs";
@@ -116,7 +117,7 @@ export async function catalog(path?: string) {
                 data.niche,
                 (data.country + ", " + data.tags).slice(0, 250),
                 data.seconds,
-                Math.floor(data.seconds / 2),
+                payoffAt(data.seconds),
               );
             continue;
           }

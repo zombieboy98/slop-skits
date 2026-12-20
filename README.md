@@ -41,7 +41,7 @@ Keep the laptop awake and run one HQ server with workers enabled via `corepack p
 
 Pip can appoint specialist employees, assign memo work and change versioned standing instructions from discussions or batch planning. Specialists share Byte's worker slot. They do not gain deployment access or independent credentials. Open an employee while signed in to inspect instructions or suggest a restoration to Pip. Each new job pins a rule version. Restorations append a copy. Back up the Supabase database to protect both company and employee history.
 
-The private Audio library accepts a line, source link, language, country, category, niche and optional recording. A link alone cannot be used to render. Production waits for playable audio. The importer stores up to 30 seconds of mono audio in Supabase Postgres. Verify reuse permissions before public distribution. Reel selects one to three existing recordings, uses short narrative captions and can reveal a prop in the store scene. New videos run 10–30 seconds at 1080 × 1920.
+The private Audio library accepts a line, source link, language, country, category, niche and optional recording. A link alone cannot be used to render. Production waits for playable audio. The importer stores up to 30 seconds of mono audio in Supabase Postgres. Verify reuse permissions before public distribution. Reel selects one to three distinct recordings totaling at least six seconds. Subtitles follow the recording cues, and only the active speaker’s mouth responds to sound levels. Setup and punchline notes stay off screen. New scripts rotate through six locations, starting with the least recently published. Each has its own physical gag. New videos run 10–30 seconds at 1080 × 1920.
 
 ## Public feed
 
