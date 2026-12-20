@@ -1,6 +1,9 @@
 {
   "name": "slop-skits",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "scripts": {
@@ -9,6 +12,7 @@
     "check": "node server/agent.ts run Byte \"Verify types, tests and builds\" corepack pnpm check:project",
     "format": "prettier --write .",
     "dev:feed": "node server/feed.ts",
+    "build:vercel": "vite build apps/feed --mode hosted && vite build apps/hq --mode hosted --base=/studio/ && node server/vercel-build.ts && node server/check-client.ts",
     "build:feed": "vite build apps/feed",
     "release": "node --env-file-if-exists=.env --env-file-if-exists=.env.release server/release.ts",
     "agent": "node server/agent.ts",

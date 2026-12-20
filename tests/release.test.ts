@@ -44,11 +44,13 @@ function fixture(failure = "") {
           ? args.includes("--dry-run")
             ? "preflight"
             : "push"
-          : args.includes("check:project")
-            ? "check"
-            : args.includes("--dry-run")
-              ? "preview"
-              : "apply";
+          : args.includes("build:vercel")
+            ? "build:vercel"
+            : args.includes("check:project")
+              ? "check"
+              : args.includes("--dry-run")
+                ? "preview"
+                : "apply";
     steps.push(step);
     if (step === failure) throw Error(step);
     return "";
@@ -62,6 +64,8 @@ await test("only push after passing checks and applying migrations", () => {
     "check",
     "tests/office.mjs",
     "tests/feed.mjs",
+    "build:vercel",
+    "tests/vercel.mjs",
     "preflight",
     "preview",
     "apply",
@@ -73,6 +77,8 @@ for (const failure of [
   "check",
   "tests/office.mjs",
   "tests/feed.mjs",
+  "build:vercel",
+  "tests/vercel.mjs",
   "preflight",
   "preview",
   "apply",
@@ -95,6 +101,8 @@ await test("an empty migrations directory does not require a database connection
     "check",
     "tests/office.mjs",
     "tests/feed.mjs",
+    "build:vercel",
+    "tests/vercel.mjs",
     "preflight",
     "push",
   ]);

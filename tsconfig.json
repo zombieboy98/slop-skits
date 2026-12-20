@@ -17,6 +17,7 @@
     "verbatimModuleSyntax": true
   },
   "include": [
+    "api/**/*.ts",
     "apps/**/*.tsx",
     "apps/**/*.ts",
     "server/**/*.ts",

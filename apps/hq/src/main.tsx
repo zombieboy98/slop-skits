@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import {
   policies,
   roster,
@@ -39,6 +40,7 @@ import { Terminal } from "./Terminal";
 import { Brief } from "./Brief";
 import { tasks, type Task } from "../../../packages/core/src/activity.ts";
 import { z } from "zod";
+const hosted = import.meta.env.MODE === "hosted";
 const snapshot = z.object({
   policies,
   audioReady: z.boolean(),
@@ -165,9 +167,8 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    const events = new EventSource("/api/studio");
-    events.onmessage = (e) => {
-      const d = spectator.parse(JSON.parse(String(e.data)));
+    function receive(data: unknown, online: boolean) {
+      const d = spectator.parse(data);
       setTime(d.time);
       report(d.impact);
       setTeam(
@@ -181,9 +182,41 @@ function App() {
       if (!founder) {
         setJobs(d.tasks);
         setBudget("Public activity · private briefs hidden");
-        connect(true);
+        connect(online);
       }
-    };
+    }
+    if (hosted) {
+      const controller = new AbortController();
+      let timer: number | undefined;
+      async function poll() {
+        try {
+          if (!document.hidden) {
+            const res = await fetch("/api/studio", {
+              signal: controller.signal,
+            });
+            if (!res.ok) throw Error();
+            receive(
+              await res.json(),
+              res.headers.get("X-Studio-Online") === "true",
+            );
+          }
+        } catch {
+          if (!controller.signal.aborted) connect(false);
+        } finally {
+          if (!controller.signal.aborted)
+            timer = window.setTimeout(() => {
+              void poll();
+            }, 8000);
+        }
+      }
+      void poll();
+      return () => {
+        controller.abort();
+        clearTimeout(timer);
+      };
+    }
+    const events = new EventSource("/api/studio");
+    events.onmessage = (e) => receive(JSON.parse(String(e.data)), true);
     events.onerror = () => {
       if (!founder) connect(false);
     };
@@ -231,7 +264,7 @@ function App() {
         <strong>
           <Bot size={26} /> SlopSkits <b>HQ</b>
         </strong>
-        <a className="floor-link" href="/home">
+        <a className="floor-link" href={hosted ? "/" : "/home"}>
           Home
         </a>
         <button
@@ -348,9 +381,11 @@ function App() {
         <span>
           <MousePointer2 size={16} /> Click a desk · Drag to orbit
         </span>
-        <button className="cta" onClick={message}>
-          <MessagesSquare size={18} /> Message PM
-        </button>
+        {!hosted && (
+          <button className="cta" onClick={message}>
+            <MessagesSquare size={18} /> Message PM
+          </button>
+        )}
         <nav>
           <button
             aria-label="Zoom out"
@@ -480,9 +515,13 @@ function App() {
                 </details>
               )}
               <Terminal person={person} tasks={jobs} connected={connected} />
-              <button className="cta" onClick={message}>
-                {person === pm ? "Open founder inbox" : "Request work via Pip"}
-              </button>
+              {!hosted && (
+                <button className="cta" onClick={message}>
+                  {person === pm
+                    ? "Open founder inbox"
+                    : "Request work via Pip"}
+                </button>
+              )}
             </>
           )}
         </aside>

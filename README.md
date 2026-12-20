@@ -1,15 +1,23 @@
 # SlopSkits HQ
 
-Local founder office preview. Use Node 24 and the pinned pnpm through Corepack.
+Supabase-backed feed and founder office. Use Node 24 and the pinned pnpm through Corepack.
 
 - `corepack pnpm install --frozen-lockfile`
 - `corepack pnpm dev` serves http://127.0.0.1:4791 on loopback only.
-- `corepack pnpm check` checks types, lint, inbox tests and the frontend build.
+- `corepack pnpm check:project` checks types, lint, inbox tests and the frontend build.
 - With Chrome installed, `node tests/office.mjs` exercises the office and inbox using an isolated in-memory database.
 
-The Three.js office in apps/hq renders on interaction. Select a desk or name to inspect an employee. Message PM stores a founder request in .data/hq.sqlite. Server-sent events stream the newest 100 requests to open tabs. Click a workstation for its active run, queue, and last 50 outcomes. A running task animates the keyboard until it ends or misses 30 seconds of heartbeats.
+The Three.js office in apps/hq renders on interaction. Select a desk or name to inspect an employee. Message PM stores a founder request in Supabase Postgres. Server-sent events stream the newest 100 requests to open tabs. Click a workstation for its active run, queue, and last 50 outcomes. A running task animates the keyboard until it ends or misses 30 seconds of heartbeats.
 
-packages/core contains the shared input and response schemas. server owns SQLite and the local HTTP API. The frontend build alone does not provide an API. Keep the development server private. Production hosting is pending.
+The shared contracts live in packages/core. The local servers and Vercel functions use the same private slopskits schema. Use the root .env for server settings. Only isolated tests use SQLite after the one-time import.
+
+## Vercel and Supabase
+
+Import the repository root with the Vite preset. The root vercel.json sets the build command and output directory. Set DATABASE_URL and R2_PUBLIC_URL as server environment variables. Keep founder credentials, model access and R2 write keys on the worker machine. Keep previews separate from production data. Run `corepack pnpm build:vercel` and `node tests/vercel.mjs` to check the hosted UI locally.
+
+The feed at / saves reactions, comments and watch events through /api/feed. The media endpoint resolves published object keys against R2_PUBLIC_URL on each request. Redeploy after changing Vercel settings. The read-only office at /studio/ polls a sanitized activity snapshot. It indicates a lost connection after 90 seconds without a heartbeat. The founder inbox and workers run on the local HQ server.
+
+For the original database transfer, stop the old services when idle. Run `node server/import-studio.ts` before installing the schema to rehearse and roll back. Apply the migration, then run `node server/import-studio.ts --apply` once before starting HQ. This reads .data/hq.sqlite without modifying it, rejects populated targets and commits the import as a single transaction. Keep a private backup. Fresh installations without legacy records only need the schema migration.
 
 ## Visiting the Studio
 
@@ -27,19 +35,19 @@ Choose 1–20 scripts and optionally Repeat daily, then Start production. The fi
 
 Pip plans with recent audience metrics and short feedback excerpts. Reel writes scripts in one call. Pip reviews every script, then Reel renders only approved ones, checks the expected 18 frames per second and the audio stream, uploads to public R2 and verifies byte-range playback before adding a feed entry. The normal batch uses three model calls. Rejected scripts are skipped. Failures retry with backoff and reuse the stored object key. No call is needed to check for work. Only use viewer feedback suitable for sharing with the configured model.
 
-Run one HQ server with workers enabled. Restarting it reopens .data/hq.sqlite, including direction history, run counts, publication records and the last production checkpoint. Keep this database on persistent storage. R2 holds public media only. Neither a cloud database backup nor an OS startup service is configured.
+Run one HQ server with workers enabled. Restarting it reloads direction history, task records, run counts, publication records and the last production checkpoint from Supabase. Keep local working files private. R2 holds published media. Configure database backups and an OS startup service separately.
 
 ### Staff and recorded audio
 
-Pip can appoint specialist employees, assign memo work and change versioned standing instructions from discussions or batch planning. Specialists share Byte's worker slot. They do not gain deployment access or independent credentials. Open an employee while signed in to inspect instructions or suggest a restoration to Pip. Each new job pins a rule version. Restorations append a copy. Back up the local SQLite database to protect both company and employee history.
+Pip can appoint specialist employees, assign memo work and change versioned standing instructions from discussions or batch planning. Specialists share Byte's worker slot. They do not gain deployment access or independent credentials. Open an employee while signed in to inspect instructions or suggest a restoration to Pip. Each new job pins a rule version. Restorations append a copy. Back up the Supabase database to protect both company and employee history.
 
-The private Audio library accepts a line, source link, language, country, category, niche and optional recording. A link alone cannot be used to render. Production waits for playable audio. The importer stores up to 30 seconds of mono audio in SQLite. Verify reuse permissions before public distribution. Reel selects one to three existing recordings, uses short narrative captions and can reveal a prop in the store scene. New videos run 10–30 seconds at 1080 × 1920. Existing demo videos remain unchanged.
+The private Audio library accepts a line, source link, language, country, category, niche and optional recording. A link alone cannot be used to render. Production waits for playable audio. The importer stores up to 30 seconds of mono audio in Supabase Postgres. Verify reuse permissions before public distribution. Reel selects one to three existing recordings, uses short narrative captions and can reveal a prop in the store scene. New videos run 10–30 seconds at 1080 × 1920. Existing demo videos remain unchanged.
 
 ## Public feed
 
-Run `corepack pnpm dev:feed` for http://127.0.0.1:4792. Both local servers share .data/hq.sqlite. The public API permits visible clips and viewer events. HQ alone serves screening reports and review actions. The static frontend build needs a compatible API and media delivery before deployment. The demo uses two existing silent clips under media/examples. Run `node tests/feed.mjs` with Chrome installed for isolated feed and founder tests.
+Run `corepack pnpm dev:feed` for http://127.0.0.1:4792. Both local servers share Supabase Postgres. The public API permits visible clips and viewer events. HQ alone serves screening reports and review actions. The demo uses two existing silent clips under media/examples. Run `node tests/feed.mjs` with Chrome installed for isolated feed and founder tests.
 
-In HQ, open Screening room to review completed Reel MP4s. New Reel assignments and scheduled batches publish automatically after Pip approval and playback verification. Older private drafts remain available for manual review. Edit title, category, niche, private tags, founder vote and notes. Approve for local feed or hide from feed. The public feed refreshes its ranking on load or tab selection. Discuss with Pip prepares an editable message without sending it.
+In HQ, open Screening room to review completed Reel MP4s. New Reel assignments and scheduled batches publish automatically after Pip approval and playback verification. Older private drafts remain available for manual review. Edit title, category, niche, private tags, founder vote and notes. Only publish clips with playable media. Older local drafts need a registered R2 key for hosted playback. The public feed refreshes its ranking on load or tab selection. Discuss with Pip prepares an editable message without sending it.
 
 Hot ranks by laughs per unique viewer or reactor after five distinct browser IDs. Flat and unclear reactions inform Pip separately. Historical Hot and Not votes remain in the database. Trending ranks unique browser guests with at least one 2-second viewing in the past 24 hours. Fresh uses publication time, also the tie breaker. Guests can change or undo a vote. Founder reviews are excluded. Browser IDs are pseudonymous, resettable and unverified. Use only for local testing pending production access controls, anti-abuse safeguards, privacy disclosure and retention settings.
 
@@ -47,9 +55,9 @@ The player reports one best-effort summary on swipe, tab switch, page exit or ba
 
 ## Production releases
 
-The developer runs `corepack pnpm release` from a clean, committed main checkout. Install the local guard in new clones with `git config --local core.hooksPath .githooks`. Copy `.env.example` to `.env` if missing. Set server-only `DATABASE_URL` to the Supabase shared transaction pooler URI (6543) with a percent-encoded password. The release command uses that same host and login in session mode (5432) with TLS, passing the password via PGPASSWORD to the CLI. No CLI login or separate project ref is needed. Use a role with migration privileges only in the release environment. The optional legacy `.env.release` overrides `.env`. Local previews need neither. Keep credentials outside Git. Add timestamped SQL under supabase/migrations. Review SQL for compatibility with the currently deployed version.
+The developer runs `corepack pnpm release` from a clean, committed main checkout. Install the local guard in new clones with `git config --local core.hooksPath .githooks`. Copy `.env.example` to `.env` if missing. Set server-only `DATABASE_URL` to the Supabase shared transaction pooler URI (6543) with a percent-encoded password. The release command uses that same host and login in session mode (5432) with TLS, passing the password via PGPASSWORD to the CLI. No CLI login or separate project ref is needed. Use a role with migration privileges only in the release environment. The optional legacy `.env.release` overrides `.env`. The local servers require DATABASE_URL. Keep credentials outside Git. Add timestamped SQL under supabase/migrations. Review SQL for compatibility with the currently deployed version.
 
-Checks and a Git dry run precede the Supabase preview and migration. If the checked commit contains no migration files, the release records that fact and needs no database connection. Only then does the command push the checked commit to origin/main. Connect Vercel to main for production and use the feed build only. Verify the deployment and feed after each release. Disable other production push paths at the remote before launch. The local hook does not protect GitHub merges.
+Checks and a Git dry run precede the Supabase preview and migration. If the checked commit contains no migration files, the release records that fact and needs no database connection. Only then does the command push the checked commit to origin/main. Connect Vercel to main for production using the repository root. Verify the deployment and feed after each release. Disable other production push paths at the remote before launch. The local hook does not protect GitHub merges.
 
 If migration succeeds but publication fails, the database remains upgraded. Keep changes additive and remove old fields in a later release. Inspect migration history before retrying a failure.
 
@@ -76,7 +84,7 @@ Share the app path `/api/media/<id>.mp4`. Local videos play directly. After uplo
 
 ### Pip's queue and the founder clock
 
-Pip sees eligible pending IDs, owners, priorities and titles during founder interviews and production planning. Pip can update one assignment or consolidate several for the same owner. The oldest ID and highest priority survive. Previous scope and decisions are retained in SQLite. Active jobs, batch checkpoints, local checks and explicit render commands are excluded. Separate video requests stay separate unless Pip explicitly links them.
+Pip sees eligible pending IDs, owners, priorities and titles during founder interviews and production planning. Pip can update one assignment or consolidate several for the same owner. The oldest ID and highest priority survive. Previous scope and decisions are retained in Supabase Postgres. Active jobs, batch checkpoints, local checks and explicit render commands are excluded. Separate video requests stay separate unless Pip explicitly links them.
 
 A digital clock hangs on Pip’s back wall for everyone. The server checks the signed-in Codex account's five-hour window once a minute while Studio is open. The dial advances from 9 AM at 0% used through 1 PM at 50% to 5 PM at 100%. Only the time is sent to viewers. A missing reading displays --:--. This display does not gate worker pickup.
 

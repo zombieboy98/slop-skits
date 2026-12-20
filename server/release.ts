@@ -59,6 +59,8 @@ export function release(
   run("corepack", ["pnpm", "check:project"]);
   run("node", ["tests/office.mjs"]);
   run("node", ["tests/feed.mjs"]);
+  run("corepack", ["pnpm", "run", "build:vercel"]);
+  run("node", ["tests/vercel.mjs"]);
   if (
     base &&
     git("ls-remote", "--exit-code", "origin", "refs/heads/main").split(

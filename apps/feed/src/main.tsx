@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -328,7 +329,11 @@ function Feed() {
         >
           <ListVideo size={23} />
         </button>
-        <a className="studio-link" href="/studio" aria-label="Visit Studio">
+        <a
+          className="studio-link"
+          href={import.meta.env.MODE === "hosted" ? "/studio/" : "/studio"}
+          aria-label="Visit Studio"
+        >
           <Building2 size={18} />
           Studio
         </a>

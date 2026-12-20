@@ -33,7 +33,7 @@ export function applyEdits(
 ) {
   for (const { file, before, after } of edits) {
     if (
-      !/^(apps\/(feed|hq)\/src|packages\/core\/src|server|tests)\/(?:[\w-]+\/)*[\w.-]+\.(tsx?|css)$/.test(
+      !/^(apps\/(feed|hq)\/src|packages\/core\/src|server|api|tests)\/(?:[\w-]+\/)*[\w.-]+\.(tsx?|css)$/.test(
         file,
       )
     )
@@ -70,6 +70,7 @@ export async function byte(
 ) {
   const opts = { cwd: dir, timeout: 90000 };
   for (const path of [
+    "api",
     "apps/hq/src",
     "apps/feed/src",
     "packages/core/src",
@@ -89,7 +90,7 @@ export async function byte(
   await execute("git", ["add", "."], opts);
   const plan = await structured(
     dir,
-    "Implement only the assigned task. Include appropriate regression tests. Keep one feature or fix per commit. Write a concise imperative Git subject describing the change, without private details, IDs or trailing punctuation. The worker checks, commits and pushes the tested change to main automatically. Do not modify the release pipeline. Inspect relevant source files read-only. Return exact unique before/after snippets, empty before only for new files. Edit only .ts .tsx or .css under apps/{hq,feed}/src, server, tests, packages/core/src. No shell changes. " +
+    "Implement only the assigned task. Include appropriate regression tests. Keep one feature or fix per commit. Write a concise imperative Git subject describing the change, without private details, IDs or trailing punctuation. The worker checks, commits and pushes the tested change to main automatically. Do not modify the release pipeline. Inspect relevant source files read-only. Return exact unique before/after snippets, empty before only for new files. Edit only .ts .tsx or .css under apps/{hq,feed}/src, api, server, tests, packages/core/src. No shell changes. " +
       prompt,
     changes,
   );
@@ -97,12 +98,21 @@ export async function byte(
   applyEdits(dir, plan.edits);
   await execute(
     "git",
-    ["add", "-N", "apps", "packages", "server", "tests"],
+    ["add", "-N", "api", "apps", "packages", "server", "tests"],
     opts,
   );
   const { stdout } = await execute(
     "git",
-    ["diff", "--no-ext-diff", "--", "apps", "packages", "server", "tests"],
+    [
+      "diff",
+      "--no-ext-diff",
+      "--",
+      "api",
+      "apps",
+      "packages",
+      "server",
+      "tests",
+    ],
     opts,
   );
   if (!stdout.trim()) throw Error("Empty patch");
