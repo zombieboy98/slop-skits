@@ -8,22 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { structured } from "../model.ts";
-import { script } from "./reel.ts";
-const label = z.string().trim().min(1).max(80);
-export const skit = script.extend({
-  reveal: z.enum(["receipt", "rice", "fishball", "phone", "none"]),
-  extra: z.array(z.number().int().positive()).max(2),
-  audioId: z.number().int().positive(),
-  seconds: z.number().int().min(10).max(30),
-  country: z.string().regex(/^[A-Z]{2}$/),
-  outfit: z.enum(["jersey", "pambahay"]),
-  palette: z.enum(["mango", "ube", "pandan", "coral"]),
-  title: label,
-  category: label,
-  niche: label,
-  tags: z.string().trim().min(1).max(250),
-});
-export type Skit = z.infer<typeof skit>;
+import { skit } from "../skit.ts";
+export { skit, type Skit } from "../skit.ts";
 const plan = z.object({
   hire,
   ruleChanges: changes,

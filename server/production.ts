@@ -2,38 +2,15 @@ import { singles } from "./singles.ts";
 import { sounds, validTiming } from "./sounds.ts";
 import { decision, impact } from "../packages/core/src/studio.ts";
 import { database } from "./database.ts";
-import { z } from "zod";
-import {
-  control,
-  direction,
-  productionStatus,
-  versions,
-} from "../packages/core/src/production.ts";
+import type { z } from "zod";
+import { campaignControls, fresh, state, type State } from "./campaign.ts";
 import { openWork } from "./work.ts";
 import { catalog } from "./catalog.ts";
 import { day } from "./workers/scheduler.ts";
-import { editorial, skit } from "./workers/editorial.ts";
+import type { skit } from "./workers/editorial.ts";
+import { editorial } from "./workers/editorial.ts";
 import { publish } from "./workers/publish.ts";
 
-const state = direction.extend({
-  version: z.number().int().positive(),
-  auditId: z.number().nullable().default(null),
-  paused: z.boolean(),
-  date: z.string(),
-  status: z.string(),
-  phase: z.enum(["plan", "write", "review", "publish", "done"]),
-  brief: z.string(),
-  videos: z.array(skit),
-  pending: z.array(
-    z.object({ index: z.number(), key: z.string(), job: z.number() }),
-  ),
-  published: z.number(),
-  rejected: z.number(),
-  attempts: z.number(),
-  retry: z.number(),
-  job: z.number().nullable(),
-});
-type State = z.infer<typeof state>;
 const labels = {
   plan: "Plan skits from viewer feedback",
   write: "Write batch scripts",
@@ -41,29 +18,6 @@ const labels = {
   publish: "Render and publish",
   done: "Batch complete",
 };
-function fresh(input: z.infer<typeof direction>, version: number): State {
-  return {
-    ...direction.parse({
-      message: input.message,
-      count: input.count,
-      daily: input.daily,
-    }),
-    version,
-    auditId: null,
-    paused: false,
-    date: day(),
-    status: "Waiting for Pip",
-    phase: "plan",
-    brief: "",
-    videos: [],
-    pending: [],
-    published: 0,
-    rejected: 0,
-    attempts: 0,
-    retry: 0,
-    job: null,
-  };
-}
 function publicationTags(video: z.infer<typeof skit>) {
   const tags = new Map<string, string>();
   for (const term of [video.country, ...video.tags.split(","), video.scene]) {
@@ -120,87 +74,12 @@ export async function production(
         published: row.published,
       })),
     });
-  const history = async () =>
-    versions.parse(
-      await db
-        .prepare("SELECT * FROM slopskits.directions ORDER BY id DESC")
-        .all(),
-    );
-  const latest = async () =>
-    await db
-      .prepare(
-        "SELECT id,message FROM slopskits.directions ORDER BY id DESC LIMIT 1",
-      )
-      .get();
-  const read = db.prepare("SELECT data FROM slopskits.production WHERE id=1");
-  async function load() {
-    const raw = (await read.get())?.data;
-    return raw ? state.parse(JSON.parse(String(raw))) : null;
-  }
-  async function save(s: State) {
-    await db
-      .prepare(
-        "INSERT INTO slopskits.production VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
-      )
-      .run(JSON.stringify(s));
-  }
-  const atomic = async <T>(fn: () => Promise<T>) => await db.atomic(fn);
   let busy = false;
-  async function command(input: unknown) {
-    const cmd = control.parse(input);
-    await atomic(async () => {
-      const s = await load();
-      if (cmd.action === "save" || cmd.action === "restore") {
-        const message =
-          cmd.action === "save"
-            ? cmd.message
-            : (
-                await db
-                  .prepare(
-                    "SELECT message FROM slopskits.directions WHERE id=?",
-                  )
-                  .get(cmd.version)
-              )?.message;
-        if (typeof message !== "string") throw Error("Unknown version");
-        if (message !== (await latest())?.message)
-          await db
-            .prepare(
-              "INSERT INTO slopskits.directions(message,created,restored) VALUES(?,?,?)",
-            )
-            .run(
-              message,
-              Date.now(),
-              cmd.action === "restore" ? cmd.version : null,
-            );
-        return;
-      }
-      if (cmd.action === "start") {
-        const version = await latest();
-        if (version?.id !== cmd.version) throw Error("Direction changed");
-        if (busy || (s && !s.paused && (s.phase !== "done" || s.daily)))
-          throw Error("Pause before replacing");
-        if (s)
-          for (const id of [s.job, ...s.pending.map((p) => p.job)])
-            if (id)
-              await db
-                .prepare(
-                  "UPDATE slopskits.work SET state='interrupted',finished=?,result='Direction replaced' WHERE id=? AND state='queued'",
-                )
-                .run(Date.now(), id);
-        await save(
-          fresh({ ...cmd, message: String(version.message) }, cmd.version),
-        );
-      } else {
-        if (!s) throw Error();
-        s.paused = cmd.action === "pause";
-        if (!s.paused) {
-          s.retry = 0;
-          s.attempts = 0;
-        }
-        await save(s);
-      }
-    });
-  }
+  const { history, latest, load, save, command, status } = campaignControls(
+    db,
+    () => busy,
+  );
+  const atomic = async <T>(fn: () => Promise<T>) => await db.atomic(fn);
   async function signals() {
     const caption = db.prepare(
       'SELECT scene,setup,punchline,sound AS "audioId",country,outfit,palette FROM slopskits.production_scripts LEFT JOIN slopskits.soundtrack USING(clip) WHERE clip=?',
@@ -603,12 +482,7 @@ export async function production(
     history,
     command,
     tick,
-    status: async () => {
-      const s = await load();
-      return productionStatus.parse(
-        s ? { ...s, complete: s.phase === "done" } : null,
-      );
-    },
+    status,
     close() {
       library.close();
       db.close();

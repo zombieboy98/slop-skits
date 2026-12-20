@@ -7,12 +7,9 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import sharp from "sharp";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
-import { z } from "zod";
-export const script = z.object({
-  scene: z.enum(["orbit", "deep", "store"]),
-  setup: z.string().trim().min(1).max(72),
-  punchline: z.string().trim().min(1).max(72),
-});
+import type { z } from "zod";
+import type { script } from "../skit.ts";
+export { script } from "../skit.ts";
 type Track = Wardrobe & {
   seconds: number;
   pcm: Buffer;

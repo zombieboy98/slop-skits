@@ -1,8 +1,7 @@
 import type { openWork } from "../work.ts";
 import { execute, mode } from "./dispatch.ts";
-export function day() {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
-}
+import { day } from "../day.ts";
+export { day };
 export function scheduler(
   work: Awaited<ReturnType<typeof openWork>>,
   aiEnabled: boolean,
