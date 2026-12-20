@@ -101,7 +101,7 @@ try {
     .click();
   const readiness = page.getByRole("dialog", { name: "Studio readiness" });
   await readiness.getByText("Worker pickup paused").waitFor();
-  await readiness.getByText(/Pip approval/).waitFor();
+  await readiness.getByText(/Automatic publication/).waitFor();
   await readiness.getByRole("button", { name: "Dismiss readiness" }).click();
   await page.locator(".queue summary").click();
   await page.waitForFunction(

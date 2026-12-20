@@ -161,13 +161,14 @@ export async function execute({
                 count: 1,
                 audio: recordings,
                 direction: direction.message,
-                brief: prompt,
+                brief: JSON.stringify({ assignment: task.title, brief }),
+                playbook: { instructions: policy },
               })
             )[0];
       if (!data) throw Error("Missing script");
-      stage("Submitting to Pip for publication");
+      stage("Queueing for publication");
       await singles(db).submit(task.id, data, Number(direction.id));
-      return { summary: "Sent to Pip for publication · " + data.title };
+      return { summary: "Queued for publication · " + data.title };
     } finally {
       db.close();
     }

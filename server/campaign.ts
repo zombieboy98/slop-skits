@@ -14,10 +14,6 @@ export const state = direction.extend({
   paused: z.boolean(),
   date: z.string(),
   nextRun: z.number().nullable().default(null),
-  revisions: z.number().int().nonnegative().default(0),
-  corrections: z
-    .array(z.object({ index: z.number().int(), reason: z.string() }))
-    .default([]),
   status: z.string(),
   phase: z.enum(["plan", "write", "review", "publish", "done"]),
   brief: z.string(),
@@ -47,8 +43,6 @@ export function fresh(
     paused: false,
     date: day(),
     nextRun: null,
-    revisions: 0,
-    corrections: [],
     status: "Waiting for Pip",
     phase: "plan",
     brief: "",

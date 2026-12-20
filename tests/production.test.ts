@@ -40,13 +40,8 @@ async function setup(t: TestContext) {
         influence: "No clear signal" as const,
       }),
     write: () => Promise.resolve(scripts),
-    review: () =>
-      Promise.resolve([
-        { index: 1, approved: false, reason: "not funny" },
-        { index: 0, approved: true, reason: "good" },
-      ]),
     publish: (video: Skit, _id: number, key: string) => {
-      assert.equal(video.title, "first");
+      assert.ok(video.title);
       sent.push(key);
       return Promise.resolve();
     },
@@ -92,14 +87,13 @@ await test("direction history is append-only, survives downtime and never starts
   assert.equal(await other.status(), null);
   other.close();
 });
-await test("only Pip-approved scripts publish, exactly once across restarts and pauses", async (t) => {
+await test("all scripts publish without review, exactly once across restarts and pauses", async (t) => {
   const { file, studio, db, sent, io } = await setup(t);
   await studio.command({ action: "save", message: "Original" });
   await studio.command(start);
   await Promise.all([studio.tick(), studio.tick()]);
   await studio.tick();
-  await studio.tick();
-  assert.equal((await studio.status())?.rejected, 1);
+  assert.equal((await studio.status())?.rejected, 0);
   await studio.command({ action: "pause" });
   await studio.command({ action: "save", message: "New" });
   const next = await production(file, io);
@@ -110,29 +104,30 @@ await test("only Pip-approved scripts publish, exactly once across restarts and 
   await next.tick();
   await next.tick();
   next.close();
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, 2);
   const added = (await db.feed()).filter((v) => v.id.startsWith("reel-"));
-  assert.equal(added.length, 1);
+  assert.equal(added.length, 2);
   assert.equal(added[0]?.duration, 12);
-  assert.equal((await studio.audio.list())[0]?.uses, 1);
-  assert.equal(await db.publishedKey(added[0]?.id ?? ""), sent[0]);
+  assert.equal((await studio.audio.list())[0]?.uses, 2);
+  assert.deepEqual(
+    new Set(await Promise.all(added.map((v) => db.publishedKey(v.id)))),
+    new Set(sent),
+  );
   assert.equal((await studio.status())?.complete, true);
-  assert.equal((await studio.status())?.published, 1);
+  assert.equal((await studio.status())?.published, 2);
 });
 await test("failed upload stays off feed and retry uses the same key. Daily batches adopt updated direction", async (t) => {
   const { file, studio, io, db, sent } = await setup(t);
   await studio.command({ action: "save", message: "One" });
   const scripts = await io.write();
   io.write = () => Promise.resolve(scripts.slice(0, 1));
-  io.review = () =>
-    Promise.resolve([{ index: 0, approved: true, reason: "good" }]);
   await studio.command({ ...start, count: 1, daily: true });
   await studio.tick();
   assert.equal((await studio.audienceImpact()).decisions.length, 0);
   const first = await database(file);
   await first.exec("UPDATE production SET data=json_set(data,'$.nextRun',1)");
   first.close();
-  for (let n = 0; n < 3; n++) await studio.tick();
+  for (let n = 0; n < 2; n++) await studio.tick();
   const upload = io.publish;
   io.publish = (_v, _id, key) => {
     sent.push(key);
@@ -171,8 +166,8 @@ await test("public impact shows only measured signals and structured decisions",
   for (let i = 0; i < 4; i++) await studio.tick();
   const log = await studio.audienceImpact();
   assert.equal(log.current.comments, 1);
-  assert.equal(log.decisions[0]?.approved, 1);
-  assert.equal(log.decisions[0]?.published, 1);
+  assert.equal(log.decisions[0]?.approved, null);
+  assert.equal(log.decisions[0]?.published, 2);
   assert.equal(log.decisions[0]?.comments, 1);
   assert.doesNotMatch(JSON.stringify(log), /private/);
 });
@@ -189,7 +184,7 @@ await test("link-only library waits before invoking AI, then real audio is requi
   db.close();
 });
 
-await test("individual Reel scripts require Pip approval, then publish once with searchable metadata after a restart", async (t) => {
+await test("individual Reel scripts publish once with searchable metadata after a restart", async (t) => {
   const { file, studio, io, db, sent } = await setup(t);
   const sql = await database(file);
   const { openWork } = await import("../server/work.ts");
@@ -213,17 +208,6 @@ await test("individual Reel scripts require Pip approval, then publish once with
     await work.finish(job, 0);
   };
   await submit();
-  io.review = () =>
-    Promise.resolve([{ index: 0, approved: false, reason: "Needs work" }]);
-  await studio.tick();
-  await studio.tick();
-  assert.equal(sent.length, 0);
-  assert.equal((await db.feed()).length, 2);
-  await submit();
-  io.review = () =>
-    Promise.resolve([{ index: 0, approved: true, reason: "Good" }]);
-  await studio.tick();
-  assert.equal(sent.length, 0);
   const next = await production(file, io);
   const upload = io.publish;
   io.publish = (_v, _id, key) => {
@@ -258,7 +242,7 @@ await test("9 PM Manila uses the next local evening without a midnight rerun", (
   assert.equal(nextNight(tonight), tonight + 86400000);
   assert.equal(nextNight(tonight + 3 * 3600000), tonight + 86400000);
 });
-await test("daily planning precedes Reel, queues Byte and revises only rejected skits across restarts", async (t) => {
+await test("daily planning precedes Reel, queues Byte and shares the updated playbook with Reel across restarts", async (t) => {
   const { studio, io, file } = await setup(t);
   const [sample] = await io.write();
   assert.ok(sample);
@@ -276,6 +260,15 @@ await test("daily planning precedes Reel, queues Byte and revises only rejected 
       const data = await plan(input);
       return {
         ...data,
+        ruleChanges: [
+          {
+            agent: "Reel",
+            base: 1,
+            restore: null,
+            instructions: "Show context immediately",
+            reason: "Repeated early skips",
+          },
+        ],
         productTask: {
           owner: "Byte",
           priority: "High" as const,
@@ -286,26 +279,16 @@ await test("daily planning precedes Reel, queues Byte and revises only rejected 
       };
     },
     write: (input: unknown) => {
-      const { count, corrections } = z
-        .object({ count: z.number(), corrections: z.array(z.unknown()) })
+      const { count, playbook } = z
+        .object({
+          count: z.number(),
+          playbook: z.object({ version: z.number(), instructions: z.string() }),
+        })
         .parse(input);
-      calls.push("write " + String(count));
-      if (count === 1) assert.match(JSON.stringify(corrections), /fix staging/);
-      return Promise.resolve(
-        count === 5 ? originals : [{ ...sample, title: "revision" }],
-      );
-    },
-    review: (input: unknown) => {
-      const count = calls.length === 2 ? 5 : 1;
-      assert.match(JSON.stringify(input), /audioCues/);
-      calls.push("review " + count);
-      return Promise.resolve(
-        Array.from({ length: count }, (_, index) => ({
-          index,
-          approved: index !== 2,
-          reason: "fix staging",
-        })),
-      );
+      assert.equal(playbook.version, 2);
+      assert.equal(playbook.instructions, "Show context immediately");
+      calls.push("write " + count);
+      return Promise.resolve(originals);
     },
     publish: (video: Skit) => {
       published.push(video.title);
@@ -328,25 +311,19 @@ await test("daily planning precedes Reel, queues Byte and revises only rejected 
     )?.n,
     1,
   );
-  await runner.tick();
-  await runner.tick();
   runner.close();
   const next = await production(file, worker);
   for (let n = 0; n < 9; n++) await next.tick();
-  assert.deepEqual(calls, [
-    "plan",
-    "write 5",
-    "review 5",
-    "write 1",
-    "review 1",
-  ]);
-  assert.deepEqual(published, [
-    "video 0",
-    "video 1",
-    "video 3",
-    "video 4",
-    "revision",
-  ]);
+  assert.deepEqual(calls, ["plan", "write 5"]);
+  assert.deepEqual(
+    published,
+    originals.map((v) => v.title),
+  );
+  assert.equal(
+    (await db.prepare("SELECT count(*) n FROM work WHERE agent='Pip'").get())
+      ?.n,
+    1,
+  );
   assert.equal((await next.status())?.published, 5);
   assert.equal((await next.status())?.nextRun, nextNight());
   db.close();

@@ -114,8 +114,7 @@ export function Direction({
         <>
           <small>
             {current.paused ? "PAUSED" : current.daily ? "DAILY" : "ONE BATCH"}{" "}
-            · {current.published}/{current.count} published · {current.rejected}{" "}
-            rejected
+            · {current.published}/{current.count} published
           </small>
           <p>{current.status}</p>
           {current.daily && !current.paused && current.nextRun && (
@@ -172,7 +171,7 @@ export function Direction({
             Schedule daily · 9 PM PHT
           </label>
           <p>
-            Pip reviews scripts. Reel uploads approved videos to public R2 and
+            Pip updates the video playbook. Reel uploads videos to public R2 and
             posts them to the feed. Keep HQ running.
           </p>
           <button

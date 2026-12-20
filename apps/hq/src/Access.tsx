@@ -121,9 +121,7 @@ export function Audience({ data, close }: { data: Impact; close: () => void }) {
           </p>
           <small>{d.influence}</small>
           <h3>{d.experiment}</h3>
-          {d.approved === null
-            ? "Scripts under review"
-            : d.approved + " approved · " + d.published + " published"}
+          {d.published} published
         </article>
       ))}
       <a className="floor-link" href="/home">

@@ -231,8 +231,7 @@ export function Screening({
       ) : (
         <>
           <p>
-            Pip publishes approved production videos automatically. Compare
-            audience response here.
+            Reel publishes videos automatically. Compare audience response here.
           </p>
           <input
             className="filter"

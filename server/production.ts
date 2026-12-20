@@ -14,10 +14,23 @@ import { publish } from "./workers/publish.ts";
 const labels = {
   plan: "Plan skits from viewer feedback",
   write: "Write batch scripts",
-  review: "Review scripts for publication",
+
+  review: "Queue for publication", // Legacy checkpoint
   publish: "Render and publish",
   done: "Batch complete",
 };
+function queueVideos(batch: State) {
+  batch.pending = batch.videos.map((_, index) => ({
+    index,
+    key: "videos/" + crypto.randomUUID() + ".mp4",
+    job: 0,
+  }));
+  batch.phase = "publish";
+  batch.rejected = 0;
+  batch.job = null;
+  batch.status = labels.publish;
+}
+
 function publicationTags(video: z.infer<typeof skit>) {
   const tags = new Map<string, string>();
   for (const term of [video.country, ...video.tags.split(","), video.scene]) {
@@ -143,7 +156,7 @@ export async function production(
               { message: single.message, count: 1, daily: false },
               single.version,
             ),
-            phase: "review",
+            phase: "write",
             videos: [single.video],
             brief: single.brief,
           }
@@ -171,8 +184,13 @@ export async function production(
       }
       return;
     }
+    // Existing single releases and older in-flight review checkpoints already contain scripts.
+    if (s.phase === "review" || (s.phase === "write" && s.videos.length)) {
+      queueVideos(s);
+      await checkpoint(s);
+    }
     const phase = s.phase;
-    const owner = phase === "plan" || phase === "review" ? "Pip" : "Reel";
+    const owner = phase === "plan" ? "Pip" : "Reel";
     const jobs = await work.list();
     if (jobs.some((t) => t.agent === owner && t.state === "running")) return;
     const current = phase === "publish" ? s.pending[0] : undefined;
@@ -201,32 +219,23 @@ export async function production(
         batch.status = title;
         await checkpoint(batch);
       });
-      const recordings = (await audio.list()).filter((r) => r.seconds > 0);
+      const recordings =
+        phase === "publish"
+          ? []
+          : (await audio.list()).filter((r) => r.seconds > 0);
       const context = {
-        policies:
-          phase === "write"
-            ? await work.rules.forJob(job)
-            : await work.rules.context(),
         direction: s.message,
         count: s.count,
-        audio: recordings
-          .filter(
-            (r, i) =>
-              i < 30 ||
-              batch.videos.some(
-                (v) => v.audioId === r.id || v.extra.includes(r.id),
-              ),
-          )
-          .map((r) => ({
-            id: r.id,
-            line: r.line,
-            language: r.language,
-            country: r.country,
-            category: r.category,
-            niche: r.niche,
-            seconds: r.seconds,
-            uses: r.uses,
-          })),
+        audio: recordings.slice(0, 30).map((r) => ({
+          id: r.id,
+          line: r.line,
+          language: r.language,
+          country: r.country,
+          category: r.category,
+          niche: r.niche,
+          seconds: r.seconds,
+          uses: r.uses,
+        })),
       };
       let hire: unknown = null;
       let ruleChanges: unknown = [];
@@ -238,16 +247,8 @@ export async function production(
         const audience = await signals();
         const result = await io.plan({
           ...context,
+          policies: await work.rules.context(),
           audience,
-          previousReview: (
-            await db
-              .prepare(
-                "SELECT result FROM slopskits.work WHERE agent='Pip' AND state='done' AND title='Review scripts for publication' ORDER BY finished DESC LIMIT 1",
-              )
-              .get()
-          )?.result
-            ?.toString()
-            .slice(0, 1000),
           staffReports: await work.memos(),
           pendingTasks: await work.pendingTasks(),
           workerRunsToday: await work.used(day()),
@@ -305,88 +306,25 @@ export async function production(
         s.phase = "write";
         summary = s.brief;
       } else if (phase === "write") {
-        const count = s.corrections.length || s.count;
         const scripts = await io.write({
-          ...context,
-          count,
+          direction: s.message,
+          audio: context.audio,
+          count: s.count,
           brief: s.brief,
-          corrections: s.corrections.map((c) => ({
-            reason: c.reason,
-            script: batch.videos[c.index],
-          })),
-          approvedTitles: s.pending.map((p) => batch.videos[p.index]?.title),
-        });
-        if (
-          scripts.length !== count ||
-          scripts.some((v) => !validTiming(v, context.audio))
-        )
-          throw Error();
-        if (s.corrections.length)
-          scripts.forEach((v, i) => {
-            const correction = batch.corrections[i];
-            if (correction) batch.videos[correction.index] = v;
-          });
-        else s.videos = scripts;
-        s.phase = "review";
-        summary = count + " scripts ready for Pip";
-      } else if (phase === "review") {
-        const indexes = s.corrections.length
-          ? s.corrections.map((c) => c.index)
-          : s.videos.map((_, i) => i);
-        const candidates = indexes.map((i) => batch.videos[i]);
-        const reviews = await io.review({
-          ...context,
-          brief: s.brief,
-          count: candidates.length,
-          videos: candidates,
-          approvedTitles: s.pending.map((p) => batch.videos[p.index]?.title),
-          audioCues: await Promise.all(
-            candidates.map(async (v) => {
-              if (!v) throw Error();
-              return (await audio.track(v)).cues;
-            }),
-          ),
+          playbook: await work.rules.forJob(job),
           recentTitles: (await library.feed())
             .sort((a, b) => b.published - a.published)
             .slice(0, 20)
             .map((c) => c.title),
         });
         if (
-          reviews.length !== indexes.length ||
-          new Set(reviews.map((r) => r.index)).size !== indexes.length ||
-          reviews.some((r) => !candidates[r.index])
+          scripts.length !== s.count ||
+          scripts.some((v) => !validTiming(v, context.audio))
         )
-          throw Error();
-        s.corrections = [];
-        for (const r of reviews) {
-          const index = indexes[r.index];
-          if (index === undefined) throw Error();
-          if (!r.approved) {
-            s.corrections.push({ index, reason: r.reason });
-            continue;
-          }
-          s.pending.push({
-            index,
-            key: "videos/" + crypto.randomUUID() + ".mp4",
-            job: 0,
-          });
-        }
-        summary = reviews
-          .map(
-            (r) =>
-              r.index +
-              1 +
-              (r.approved ? " approved · " : " rejected · ") +
-              r.reason,
-          )
-          .join("\n");
-        if (s.daily && s.corrections.length && s.revisions < 2) {
-          s.revisions++;
-          s.phase = "write";
-        } else {
-          s.rejected = s.corrections.length;
-          s.phase = s.pending.length ? "publish" : "done";
-        }
+          throw Error("Invalid recording timing or script count");
+        s.videos = scripts;
+        queueVideos(s);
+        summary = scripts.length + " scripts queued for publication";
       } else if (current && video) {
         await io.publish(
           video,
@@ -437,19 +375,13 @@ export async function production(
                 .run(JSON.stringify(record))
             ).lastInsertRowid,
           );
-        if (batch.auditId && phase === "review")
-          await db
-            .prepare(
-              "UPDATE slopskits.studio_decisions SET approved=? WHERE id=?",
-            )
-            .run(batch.pending.length, batch.auditId);
         if (batch.auditId && phase === "publish")
           await db
             .prepare(
               "UPDATE slopskits.studio_decisions SET published=published+1 WHERE id=?",
             )
             .run(batch.auditId);
-        if (phase === "review" && batch.phase === "publish")
+        if (phase === "write")
           for (const item of batch.pending) {
             item.job = await work.queue(
               "Reel",

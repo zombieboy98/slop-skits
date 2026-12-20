@@ -76,7 +76,7 @@ export function readiness() {
         name: "Publishing",
         status: "pass",
         detail:
-          "Pip approval, R2 uploads and local feed scheduling enabled while HQ runs. Catalog and analytics use Supabase Postgres.",
+          "Automatic publication, R2 uploads and local feed scheduling enabled while HQ runs. Catalog and analytics use Supabase Postgres.",
       },
     );
     return { checks, checkedAt: cached?.checkedAt ?? Date.now() };
