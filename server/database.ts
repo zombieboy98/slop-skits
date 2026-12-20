@@ -4,19 +4,34 @@ import type { DatabaseSync } from "node:sqlite";
 import { configuration } from "./assets.ts";
 
 let pool: postgres.Sql | undefined;
+const requestPool = new AsyncLocalStorage<{ sql?: postgres.Sql }>();
+// A suspended serverless instance may retain dead pooler sockets. Never share
+// these connections across founder requests, including concurrent requests.
+export async function forRequest<T>(handle: () => Promise<T>) {
+  const scope: { sql?: postgres.Sql } = {};
+  try {
+    return await requestPool.run(scope, handle);
+  } finally {
+    await scope.sql?.end({ timeout: 1 }).catch(() => {});
+  }
+}
 export function connection() {
-  if (pool) return pool;
+  const scope = requestPool.getStore();
+  if (scope) return (scope.sql ??= createPool(1));
+  return (pool ??= createPool(3));
+}
+function createPool(max: number) {
   const url = configuration().DATABASE_URL;
   if (!url) throw Error("DATABASE_URL required");
-  return (pool ??= postgres(url, {
+  return postgres(url, {
     prepare: false,
     ssl: "require",
-    max: 3,
+    max,
     idle_timeout: 20,
     connect_timeout: 12,
     query_timeout: 15,
     cancel_timeout: 5,
-  }));
+  });
 }
 type Value = string | number | null | Uint8Array | bigint;
 type Row = Record<string, Value>;

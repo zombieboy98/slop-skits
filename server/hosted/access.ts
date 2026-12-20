@@ -4,7 +4,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
-import { database, type Store } from "../database.ts";
+import { database, forRequest, type Store } from "../database.ts";
 
 export function reply(status: number, body?: unknown, cookie?: string) {
   const headers = new Headers({ "Cache-Control": "private, no-store" });
@@ -128,22 +128,24 @@ export async function session(req: Request) {
 export function founderRoute(handler: (req: Request) => Promise<Response>) {
   return {
     async fetch(req: Request) {
-      try {
-        if (!sameOrigin(req)) return reply(403);
-        if (!(await authorized(req))) return reply(401);
-        if (req.method === "POST") {
-          if (
-            !req.headers.has("origin") ||
-            req.headers.get("content-type") !== "application/json"
-          )
-            return reply(403);
-          if (Number(req.headers.get("content-length")) > 16000)
-            return reply(413);
-        } else if (req.method !== "GET") return reply(405);
-        return await handler(req);
-      } catch {
-        return reply(503);
-      }
+      return forRequest(async () => {
+        try {
+          if (!sameOrigin(req)) return reply(403);
+          if (!(await authorized(req))) return reply(401);
+          if (req.method === "POST") {
+            if (
+              !req.headers.has("origin") ||
+              req.headers.get("content-type") !== "application/json"
+            )
+              return reply(403);
+            if (Number(req.headers.get("content-length")) > 16000)
+              return reply(413);
+          } else if (req.method !== "GET") return reply(405);
+          return await handler(req);
+        } catch {
+          return reply(503);
+        }
+      });
     },
   };
 }

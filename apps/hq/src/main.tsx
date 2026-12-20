@@ -67,7 +67,8 @@ function App() {
   const [panel, showImpact] = useState(false);
   const [time, setTime] = useState("--:--");
   const [synced, inboxReady] = useState(false);
-  function resetPrivate() {
+  const submissionKey = useRef<{ message: string; token: string } | null>(null);
+  function resetPrivate(preserveDraft = false) {
     inboxReady(false);
     setRules([]);
     unlock(false);
@@ -78,7 +79,10 @@ function App() {
     setHistory([]);
     setCampaign(null);
     update([]);
-    edit("");
+    if (!preserveDraft) {
+      edit("");
+      submissionKey.current = null;
+    }
     setBudget("");
     set("");
     guide(false);
@@ -232,7 +236,10 @@ function App() {
         },
         (status) => {
           inboxReady(false);
-          if (status === 401 || status === 403) resetPrivate();
+          if (status === 401 || status === 403) {
+            resetPrivate(true);
+            promptLogin(true);
+          }
         },
       );
     }
@@ -248,7 +255,7 @@ function App() {
       setBudget(data.budget);
       connect(true);
     };
-    events.addEventListener("expired", resetPrivate);
+    events.addEventListener("expired", () => resetPrivate());
     events.onerror = () => {
       connect(false);
       resetPrivate();
@@ -258,21 +265,28 @@ function App() {
   async function submit() {
     set("Saving…");
     try {
+      if (submissionKey.current?.message !== draft)
+        submissionKey.current = { message: draft, token: crypto.randomUUID() };
       const res = await fetch("/api/inbox", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: draft, guided }),
+        body: JSON.stringify({
+          message: draft,
+          guided,
+          ...(hosted ? { token: submissionKey.current.token } : {}),
+        }),
       });
-      if (hosted && res.status === 401) {
-        resetPrivate();
+      if (hosted && (res.status === 401 || res.status === 403)) {
+        resetPrivate(true);
         promptLogin(true);
         return;
       }
       if (!res.ok) throw Error();
+      submissionKey.current = null;
       edit("");
       set(hosted && !guided ? "Queued for Pip" : "Discussion started");
     } catch {
-      set("Could not save. Try again.");
+      set("Save unconfirmed. Your draft is here. Retry when connected.");
     }
   }
   return (
@@ -474,7 +488,7 @@ function App() {
               <p>
                 {hosted
                   ? !synced
-                    ? "Syncing private inbox…"
+                    ? "Waiting for the private inbox…"
                     : connected
                       ? "Pip connected"
                       : "Studio offline. Messages wait for Pip to reconnect."

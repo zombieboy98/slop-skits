@@ -36,6 +36,7 @@ export async function openInbox(path?: string) {
   const db = await database(path);
   const work = await openWork(db);
   db.fixture(`
+ CREATE TABLE IF NOT EXISTS inbox_submissions(token TEXT PRIMARY KEY,request_id INTEGER UNIQUE REFERENCES requests(id));
  CREATE TABLE IF NOT EXISTS discussions(id INTEGER PRIMARY KEY REFERENCES requests(id),revision INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL);`);
 
   const create = db.prepare(
@@ -79,9 +80,26 @@ export async function openInbox(path?: string) {
   return {
     work,
     tokens: meter(db),
-    async add(input: unknown, schedule = false) {
+    async add(input: unknown, schedule = false, token?: string) {
       return await atomic(async () => {
         const { message } = submission.parse(input);
+        if (token) {
+          const inserted = await db
+            .prepare(
+              "INSERT INTO slopskits.inbox_submissions(token) VALUES(?) ON CONFLICT DO NOTHING",
+            )
+            .run(token);
+          if (!inserted.changes) {
+            const prior = await db
+              .prepare(
+                "SELECT r.id,r.message FROM slopskits.requests r JOIN slopskits.inbox_submissions s ON r.id=s.request_id WHERE s.token=?",
+              )
+              .get(token);
+            if (!prior || prior.message !== message)
+              throw Error("Conflicting submission");
+            return Number(prior.id);
+          }
+        }
         const id = Number(
           (
             await db
@@ -91,6 +109,12 @@ export async function openInbox(path?: string) {
               .run(message, Date.now())
           ).lastInsertRowid,
         );
+        if (token)
+          await db
+            .prepare(
+              "UPDATE slopskits.inbox_submissions SET request_id=? WHERE token=?",
+            )
+            .run(id, token);
         const thread = initial(message);
         if (schedule) await enqueue(id, thread);
         await create.run(id, JSON.stringify(thread));

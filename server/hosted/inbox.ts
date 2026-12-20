@@ -23,17 +23,27 @@ export default founderRoute(async (req) => {
   }
   const store = await openInbox(process.env.HQ_DB);
   try {
-    const { guided = false, ...input } = z
-      .object({ guided: z.boolean().optional() })
+    const {
+      guided = false,
+      token,
+      ...input
+    } = z
+      .object({ guided: z.boolean().optional(), token: z.uuid().optional() })
       .passthrough()
       .parse(await req.json());
     const id =
       "id" in input
         ? await store.act(input, !guided)
-        : await store.add(input, !guided);
+        : await store.add(input, !guided, token);
     return reply(201, { id });
-  } catch {
-    return reply(400);
+  } catch (e) {
+    if (e instanceof z.ZodError || e instanceof SyntaxError) return reply(400);
+    if (
+      e instanceof Error &&
+      ["Stale discussion", "Conflicting submission"].includes(e.message)
+    )
+      return reply(409);
+    return reply(503);
   } finally {
     store.close();
   }

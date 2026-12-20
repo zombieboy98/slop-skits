@@ -104,3 +104,17 @@ await test("Pip owns the decision to accept or defer a founder suggestion", asyn
   );
   db.close();
 });
+
+await test("retrying a saved founder submission queues Pip only once", async () => {
+  const store = await openInbox(":memory:");
+  const token = crypto.randomUUID();
+  const msg = {
+    message: "Review audience data at 9 PM and produce five skits.",
+  };
+  const id = await store.add(msg, true, token);
+  assert.equal(await store.add(msg, true, token), id);
+  await assert.rejects(store.add({ message: "different" }, true, token));
+  assert.equal((await store.list()).length, 1);
+  assert.equal((await store.work.list()).length, 1);
+  store.close();
+});
