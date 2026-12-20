@@ -7,12 +7,10 @@ export const direction = z
   })
   .strict();
 export const control = z.discriminatedUnion("action", [
-  direction
-    .omit({ message: true })
-    .extend({
-      action: z.literal("start"),
-      version: z.number().int().positive(),
-    }),
+  direction.omit({ message: true }).extend({
+    action: z.literal("start"),
+    version: z.number().int().positive(),
+  }),
   z
     .object({ action: z.literal("save"), message: direction.shape.message })
     .strict(),
@@ -26,6 +24,7 @@ export const control = z.discriminatedUnion("action", [
 ]);
 export const productionStatus = direction
   .extend({
+    nextRun: z.number().nullable().default(null),
     complete: z.boolean(),
     paused: z.boolean(),
     status: z.string(),

@@ -17,7 +17,7 @@ export function Direction({
   connected: boolean;
 }) {
   const [draft, edit] = useState("");
-  const [count, size] = useState("3");
+  const [count, size] = useState("5");
   const [daily, repeat] = useState(false);
   const [status, set] = useState("");
   const latest = history[0];
@@ -118,6 +118,18 @@ export function Direction({
             rejected
           </small>
           <p>{current.status}</p>
+          {current.daily && !current.paused && current.nextRun && (
+            <p>
+              Next analysis ·{" "}
+              {new Date(current.nextRun).toLocaleDateString("en-PH", {
+                timeZone: "Asia/Manila",
+                month: "short",
+                day: "numeric",
+              })}{" "}
+              at 9 PM PHT. Pip reviews performance before Reel writes{" "}
+              {current.count} skits.
+            </p>
+          )}
           {running && latest?.message !== current.message && (
             <p>
               New direction saved. The current batch keeps its original brief.
@@ -157,7 +169,7 @@ export function Direction({
               checked={daily}
               onChange={(e) => repeat(e.target.checked)}
             />{" "}
-            Repeat daily · Manila time
+            Schedule daily · 9 PM PHT
           </label>
           <p>
             Pip reviews scripts. Reel uploads approved videos to public R2 and
@@ -182,7 +194,11 @@ export function Direction({
             }
           >
             <Radio size={16} />
-            {running ? "Replace paused batch" : "Start production"}
+            {running
+              ? "Replace paused batch"
+              : daily
+                ? "Schedule production"
+                : "Start production"}
           </button>
         </>
       )}

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Store } from "./database.ts";
 import { skit } from "./skit.ts";
-import { day } from "./day.ts";
+import { day, nextNight } from "./day.ts";
 import {
   control,
   direction,
@@ -13,6 +13,11 @@ export const state = direction.extend({
   auditId: z.number().nullable().default(null),
   paused: z.boolean(),
   date: z.string(),
+  nextRun: z.number().nullable().default(null),
+  revisions: z.number().int().nonnegative().default(0),
+  corrections: z
+    .array(z.object({ index: z.number().int(), reason: z.string() }))
+    .default([]),
   status: z.string(),
   phase: z.enum(["plan", "write", "review", "publish", "done"]),
   brief: z.string(),
@@ -41,6 +46,9 @@ export function fresh(
     auditId: null,
     paused: false,
     date: day(),
+    nextRun: null,
+    revisions: 0,
+    corrections: [],
     status: "Waiting for Pip",
     phase: "plan",
     brief: "",
@@ -137,9 +145,16 @@ export function campaignControls(
                   "UPDATE slopskits.work SET state='interrupted',finished=?,result='Direction replaced' WHERE id=? AND state='queued'",
                 )
                 .run(Date.now(), id);
-        await save(
-          fresh({ ...cmd, message: String(version.message) }, cmd.version),
+        const batch = fresh(
+          { ...cmd, message: String(version.message) },
+          cmd.version,
         );
+        if (cmd.daily) {
+          batch.phase = "done";
+          batch.nextRun = nextNight();
+          batch.status = "Scheduled for 9 PM PHT";
+        }
+        await save(batch);
       } else {
         if (!s) throw Error();
         s.paused = cmd.action === "pause";

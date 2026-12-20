@@ -1,8 +1,10 @@
+import { z } from "zod";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { nextNight } from "../server/day.ts";
 import { database } from "../server/database.ts";
 import { production } from "../server/production.ts";
 import { catalog } from "../server/catalog.ts";
@@ -120,7 +122,16 @@ await test("only Pip-approved scripts publish, exactly once across restarts and 
 await test("failed upload stays off feed and retry uses the same key. Daily batches adopt updated direction", async (t) => {
   const { file, studio, io, db, sent } = await setup(t);
   await studio.command({ action: "save", message: "One" });
-  await studio.command({ ...start, daily: true });
+  const scripts = await io.write();
+  io.write = () => Promise.resolve(scripts.slice(0, 1));
+  io.review = () =>
+    Promise.resolve([{ index: 0, approved: true, reason: "good" }]);
+  await studio.command({ ...start, count: 1, daily: true });
+  await studio.tick();
+  assert.equal((await studio.audienceImpact()).decisions.length, 0);
+  const first = await database(file);
+  await first.exec("UPDATE production SET data=json_set(data,'$.nextRun',1)");
+  first.close();
   for (let n = 0; n < 3; n++) await studio.tick();
   const upload = io.publish;
   io.publish = (_v, _id, key) => {
@@ -139,9 +150,7 @@ await test("failed upload stays off feed and retry uses the same key. Daily batc
   await studio.tick();
   assert.equal((await studio.status())?.message, "One");
   const sql = await database(file);
-  await sql.exec(
-    "UPDATE production SET data=json_set(data,'$.date','yesterday')",
-  );
+  await sql.exec("UPDATE production SET data=json_set(data,'$.nextRun',1)");
   sql.close();
   await studio.tick();
   assert.equal((await studio.status())?.message, "Two");
@@ -241,4 +250,105 @@ await test("individual Reel scripts require Pip approval, then publish once with
   assert.equal((await db.feed()).length, 3);
   next.close();
   sql.close();
+});
+
+await test("9 PM Manila uses the next local evening without a midnight rerun", () => {
+  const tonight = Date.parse("2026-12-20T21:00:00+08:00");
+  assert.equal(nextNight(tonight - 1), tonight);
+  assert.equal(nextNight(tonight), tonight + 86400000);
+  assert.equal(nextNight(tonight + 3 * 3600000), tonight + 86400000);
+});
+await test("daily planning precedes Reel, queues Byte and revises only rejected skits across restarts", async (t) => {
+  const { studio, io, file } = await setup(t);
+  const [sample] = await io.write();
+  assert.ok(sample);
+  const calls: string[] = [];
+  const originals = Array.from({ length: 5 }, (_, i) => ({
+    ...sample,
+    title: "video " + i,
+  }));
+  const plan = io.plan;
+  const published: string[] = [];
+  const worker = {
+    ...io,
+    plan: async (input: unknown) => {
+      calls.push("plan");
+      const data = await plan(input);
+      return {
+        ...data,
+        productTask: {
+          owner: "Byte",
+          priority: "High" as const,
+          title: "Measure skips",
+          brief: "Add missing skip timing",
+          mergeIds: [],
+        },
+      };
+    },
+    write: (input: unknown) => {
+      const { count, corrections } = z
+        .object({ count: z.number(), corrections: z.array(z.unknown()) })
+        .parse(input);
+      calls.push("write " + String(count));
+      if (count === 1) assert.match(JSON.stringify(corrections), /fix staging/);
+      return Promise.resolve(
+        count === 5 ? originals : [{ ...sample, title: "revision" }],
+      );
+    },
+    review: (input: unknown) => {
+      const count = calls.length === 2 ? 5 : 1;
+      assert.match(JSON.stringify(input), /audioCues/);
+      calls.push("review " + count);
+      return Promise.resolve(
+        Array.from({ length: count }, (_, index) => ({
+          index,
+          approved: index !== 2,
+          reason: "fix staging",
+        })),
+      );
+    },
+    publish: (video: Skit) => {
+      published.push(video.title);
+      return Promise.resolve();
+    },
+  };
+  await studio.command({ action: "save", message: "Analyze first" });
+  await studio.command({ ...start, count: 5, daily: true });
+  const db = await database(file);
+  await db.exec("UPDATE production SET data=json_set(data,'$.nextRun',1)");
+  const runner = await production(file, worker);
+  await runner.tick();
+  assert.equal(
+    (
+      await db
+        .prepare(
+          "SELECT count(*) n FROM work WHERE agent='Byte' AND state='queued'",
+        )
+        .get()
+    )?.n,
+    1,
+  );
+  await runner.tick();
+  await runner.tick();
+  runner.close();
+  const next = await production(file, worker);
+  for (let n = 0; n < 9; n++) await next.tick();
+  assert.deepEqual(calls, [
+    "plan",
+    "write 5",
+    "review 5",
+    "write 1",
+    "review 1",
+  ]);
+  assert.deepEqual(published, [
+    "video 0",
+    "video 1",
+    "video 3",
+    "video 4",
+    "revision",
+  ]);
+  assert.equal((await next.status())?.published, 5);
+  assert.equal((await next.status())?.nextRun, nextNight());
+  db.close();
+  next.close();
 });

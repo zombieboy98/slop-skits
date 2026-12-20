@@ -164,6 +164,7 @@ async function reviewNext() {
       pending.id,
       async (msg, turns) =>
         interview(msg, turns, (await floor.history())[0]?.message, {
+          production: await floor.status(),
           employees: await store.work.rules.context(),
           reports: await store.work.memos(),
           pendingTasks: await store.work.pendingTasks(),
