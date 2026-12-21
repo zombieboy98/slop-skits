@@ -14,6 +14,24 @@ const causes = new Map([
     "Protected release code",
     "The patch would change a protected release file.",
   ],
+  [
+    "Model schema rejected",
+    "The model rejected the response format before generation.",
+  ],
+  [
+    "Invalid model response",
+    "The generated response did not match the requested format.",
+  ],
+  ["Codex unavailable", "The model request did not complete."],
+  ["Invalid cast", "The scene needs two distinct voices and both speakers."],
+  [
+    "Voice recording failed",
+    "The local speech engine could not record a take.",
+  ],
+  [
+    "Voice transcription failed",
+    "The local transcription engine could not check the take.",
+  ],
   ["Voice unavailable", "Local voice models need setup on the worker."],
   [
     "Voice check failed",
@@ -72,6 +90,9 @@ const stages = [
   "Researching audio and preparing local voices",
   "Selecting a recording",
   "Writing original dialogue and recording local voices",
+  "Writing original dialogue",
+  "Recording and checking local voices",
+  "Write batch scripts",
   "Writing captions",
   "Preparing specialist findings",
   "Preparing review notes",

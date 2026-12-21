@@ -65,6 +65,7 @@ export const editorial = {
       recentTitles?: string[];
     },
     db: Store,
+    stage?: (s: string) => void,
   ) {
     const memes = await accents(db);
     const recent = await db
@@ -82,6 +83,7 @@ export const editorial = {
       },
       schema,
     );
+    stage?.("Recording and checking local voices");
     return produce(db, rows.skits, undefined, memes);
   },
 };

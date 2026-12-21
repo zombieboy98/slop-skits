@@ -146,8 +146,8 @@ export async function execute({
         artifact: "patch",
       };
     }
+    stage("Writing original dialogue");
     if (!voiceReady()) throw Error("Voice unavailable");
-    stage("Writing original dialogue and recording local voices");
     const db = await database(process.env.HQ_DB);
     try {
       const direction = await db
@@ -173,6 +173,7 @@ export async function execute({
           ).map((r) => String(r.title)),
         },
         db,
+        stage,
       );
       if (!data) throw Error("Missing script");
       stage("Queueing for publication");

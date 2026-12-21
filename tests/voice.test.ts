@@ -112,3 +112,23 @@ await test("Echo saves only distinct takes and refuses failed or missing audio",
   );
   await assert.rejects(recordLibrary(db, lines, audio), /Repeated/);
 });
+
+await test("Reel and Echo enforce spoken text locally without sending bracket patterns to the model", async () => {
+  const { turn } = await import("../server/workers/voice.ts");
+  const { z } = await import("zod");
+  const line = turn.shape.line;
+  assert.equal(z.toJSONSchema(line).pattern, undefined);
+  assert.equal(
+    line.parse("Ba't naman kita bibigyan ng discount?"),
+    "Ba't naman kita bibigyan ng discount?",
+  );
+  for (const text of [
+    "[laughs] Oo",
+    "Uh (pause)",
+    "A\nB...",
+    "<speech>",
+    "{effect}",
+  ])
+    assert.equal(line.safeParse(text).success, false);
+  assert.doesNotMatch(JSON.stringify(z.toJSONSchema(original)), /\^\[\^\[/);
+});

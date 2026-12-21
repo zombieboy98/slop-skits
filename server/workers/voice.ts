@@ -34,7 +34,12 @@ export const turn = z.object({
     .trim()
     .min(3)
     .max(100)
-    .regex(/^[^[\](){}<>\n]+$/),
+    // Keep punctuation checks local. Strict schema engines parse nested brackets
+    // differently from JavaScript and may reject the whole request.
+    .refine(
+      (value) => !/[\u005b\u005d(){}<>\r\n]/u.test(value),
+      "Dialogue must be spoken text",
+    ),
   delivery: z.enum([
     "casual",
     "deadpan",
@@ -74,20 +79,29 @@ export function perform(lines: Line[]) {
       });
       for (let attempt = 0; attempt < 2; attempt++) {
         for (const mode of ["record", "check"]) {
-          await execute(
-            python,
-            [resolve("server/workers/voice.py"), dir, mode, String(attempt)],
-            {
-              timeout: 600000,
-              env: {
-                HOME: process.env.HOME,
-                PATH: process.env.PATH,
-                HF_HUB_OFFLINE: "1",
-                HF_HUB_DISABLE_TELEMETRY: "1",
-                TOKENIZERS_PARALLELISM: "false",
+          try {
+            await execute(
+              python,
+              [resolve("server/workers/voice.py"), dir, mode, String(attempt)],
+              {
+                timeout: 600000,
+                env: {
+                  HOME: process.env.HOME,
+                  PATH: process.env.PATH,
+                  HF_HUB_OFFLINE: "1",
+                  HF_HUB_DISABLE_TELEMETRY: "1",
+                  TOKENIZERS_PARALLELISM: "false",
+                },
               },
-            },
-          );
+            );
+          } catch (error) {
+            throw Error(
+              mode === "record"
+                ? "Voice recording failed"
+                : "Voice transcription failed",
+              { cause: error },
+            );
+          }
         }
         if (lines.every((_, i) => existsSync(join(dir, i + ".pcm"))))
           return await Promise.all(

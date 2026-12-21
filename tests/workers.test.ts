@@ -191,3 +191,33 @@ await test("Byte runs explicit releases without a model or a fake patch", async 
   assert.equal(await db.work.used(day()), 0);
   db.close();
 });
+
+await test("Reel publication stays in production with a safe writer diagnostic", async () => {
+  const { failureDetail, publicOutcome } =
+    await import("../server/outcomes.ts");
+  const db = await openInbox(":memory:");
+  const id = await db.work.assign("Reel", "Make a skit then publish directly");
+  await scheduler(
+    db.work,
+    true,
+    () => {},
+    ({ stage }) => {
+      stage("Writing original dialogue");
+      return Promise.reject(
+        Error("Model schema rejected", { cause: Error("private text") }),
+      );
+    },
+  )();
+  const task = (await db.work.list()).find((t) => t.id === id);
+  assert.ok(task);
+  assert.equal(classify(task.agent, task.title), "Production");
+  assert.equal(
+    publicOutcome(task),
+    "Writing original dialogue failed. The model rejected the response format before generation.",
+  );
+  assert.doesNotMatch(
+    failureDetail("Recording and checking local voices", Error("private text")),
+    /private/,
+  );
+  db.close();
+});

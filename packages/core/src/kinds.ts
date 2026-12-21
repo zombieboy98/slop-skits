@@ -18,6 +18,7 @@ export function classify(owner: string, title: string): Kind {
   )
     return "Analysis";
   if (owner === "Pip") return "Planning";
+  if (owner === "Reel") return "Production";
   if (
     owner === "Byte" &&
     /^(build|implement|add|fix|create|update|design|automate|enable|give|show|replace|improve|refactor|make|change|remove|move|integrate|support|redesign)\b/i.test(
@@ -37,9 +38,5 @@ export function classify(owner: string, title: string): Kind {
     return "Research";
   if (/\b(tests?|testing|verify|qa|checks?|lint|typecheck)\b/i.test(title))
     return "Testing";
-  return owner === "Reel"
-    ? "Production"
-    : owner === "Byte"
-      ? "Development"
-      : "Analysis";
+  return owner === "Byte" ? "Development" : "Analysis";
 }

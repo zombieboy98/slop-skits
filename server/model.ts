@@ -40,17 +40,30 @@ export async function structured<T>(
         timeout: 180000,
       },
     );
-    createInterface({ input: child.stdout }).on("line", (line) =>
-      record?.(line),
-    );
+    let failure = "Codex unavailable";
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      record?.(line);
+      // Only retain a stable category. A provider's message can contain input.
+      if (
+        /"type"\s*:\s*"(?:error|turn\.failed)"/.test(line) &&
+        line.includes("invalid_json_schema")
+      )
+        failure = "Model schema rejected";
+    });
     child.on("error", reject);
     child.stdin.on("error", reject);
     child.on("close", (code) =>
-      code === 0 ? resolve() : reject(Error("Codex unavailable")),
+      code === 0 ? resolve() : reject(Error(failure)),
     );
     child.stdin.end(prompt);
   });
-  return response.parse(JSON.parse(readFileSync(output, "utf8")));
+  try {
+    return response.parse(JSON.parse(readFileSync(output, "utf8")));
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof z.ZodError)
+      throw Error("Invalid model response", { cause: error });
+    throw error;
+  }
 }
 
 export function codexBinary() {

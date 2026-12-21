@@ -1,3 +1,4 @@
+import { failureDetail } from "./outcomes.ts";
 import { voiceReady, accents } from "./workers/voice.ts";
 import { audienceSample, youtubeResearch } from "./research.ts";
 import { configuration } from "./assets.ts";
@@ -471,11 +472,12 @@ export async function production(
         batch.status = labels[batch.phase];
         await checkpoint(batch);
       });
-    } catch {
+    } catch (error) {
       await atomic(async () => {
         const saved = single ? before : await load();
         if (!saved) return;
-        const reason = title + " failed";
+        const reason =
+          phase === "write" ? failureDetail(title, error) : title + " failed";
         if (
           (await work.list()).some((t) => t.id === job && t.state === "running")
         )
