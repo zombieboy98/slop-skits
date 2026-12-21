@@ -29,3 +29,22 @@ export const tasks = z.array(
   }),
 );
 export type Task = z.infer<typeof tasks>[number];
+
+// Only failures before integration are safe to repeat without checking GitHub.
+export function canRetryByte(task: Task) {
+  return (
+    task.agent === "Byte" &&
+    task.state === "failed" &&
+    !task.commit &&
+    !task.artifact &&
+    [
+      "Checking clean main and GitHub sync",
+      "Drafting code changes",
+      "Validating patch",
+      "Checking TypeScript",
+    ].some(
+      (stage) =>
+        task.stage === stage && task.result?.startsWith(stage + " failed."),
+    )
+  );
+}

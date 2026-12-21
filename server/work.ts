@@ -6,6 +6,7 @@ import {
   tasks,
   priority,
   commitSha,
+  canRetryByte,
 } from "../packages/core/src/activity.ts";
 import { submission } from "../packages/core/src/contracts.ts";
 export async function openWork(db: Store) {
@@ -82,6 +83,32 @@ export async function openWork(db: Store) {
         .prepare("INSERT INTO slopskits.runs(id,brief) VALUES(?,?)")
         .run(id, brief);
       return id;
+    },
+    async retryByte(id: number) {
+      return db.atomic(async () => {
+        // Serialize clicks across tabs. Recheck for a newer attempt after locking.
+        const source = await db
+          .prepare(
+            "SELECT r.brief FROM slopskits.work w JOIN slopskits.runs r USING(id) WHERE w.id=? AND w.agent='Byte' AND w.state='failed'" +
+              (db.local ? "" : " FOR UPDATE OF w"),
+          )
+          .get(id);
+        if (!source) return null;
+        const task = (await readTasks(db)).find((t) => t.id === id);
+        if (!task || !canRetryByte(task)) return null;
+        const newer = await db
+          .prepare(
+            "SELECT id FROM slopskits.work WHERE agent='Byte' AND title=? AND id>? LIMIT 1",
+          )
+          .get(task.title, id);
+        if (newer) return null;
+        return this.assign(
+          "Byte",
+          task.title,
+          String(source.brief),
+          task.priority,
+        );
+      });
     },
     async used(day: string) {
       return Number(

@@ -343,6 +343,16 @@ const app = httpServer(async (req, res) => {
             .object({ guided: z.boolean().optional() })
             .passthrough()
             .parse(JSON.parse(body));
+          if ("retryByte" in data) {
+            const id = await store.work.retryByte(
+              z.number().int().positive().parse(data.retryByte),
+            );
+            res
+              .writeHead(id ? 201 : 409, { "Content-Type": "application/json" })
+              .end(JSON.stringify({ id }));
+            refresh();
+            return;
+          }
           const id =
             "id" in data ? await store.act(data) : await store.add(data);
           if (aiEnabled && !guided) await store.schedule(id);

@@ -591,6 +591,7 @@ function App() {
                 </button>
               )}
               <Terminal
+                founder={founder}
                 local={!hosted}
                 person={person}
                 tasks={jobs}

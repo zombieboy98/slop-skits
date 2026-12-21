@@ -210,6 +210,7 @@ try {
     "Fix research desk layout on mobile",
   );
   await worker.work.start(failed);
+  await worker.work.progress(failed, "Validating patch");
   await worker.work.finish(
     failed,
     1,
@@ -271,6 +272,15 @@ try {
   await page.screenshot({ path: ".data/echo-history.png" });
   await page.getByRole("button", { name: "Failed 1" }).click();
   assert.equal(await page.locator(".entry").count(), 1);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Retry #" + failed }).click();
+  await page.getByText(/Retried as #/).waitFor();
+  assert.equal(
+    (await worker.work.list()).filter(
+      (t) => t.agent === "Byte" && t.state === "queued",
+    ).length,
+    1,
+  );
   await page.getByRole("button", { name: "Commits 1" }).click();
   assert.equal(
     await page

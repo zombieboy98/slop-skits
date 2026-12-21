@@ -39,6 +39,12 @@ export default founderRoute(async (req) => {
       .object({ guided: z.boolean().optional(), token: z.uuid().optional() })
       .passthrough()
       .parse(await req.json());
+    if ("retryByte" in input) {
+      const id = await store.work.retryByte(
+        z.number().int().positive().parse(input.retryByte),
+      );
+      return id ? reply(201, { id }) : reply(409);
+    }
     const id =
       "id" in input
         ? await store.act(input, !guided)

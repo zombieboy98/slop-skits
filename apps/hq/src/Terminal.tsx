@@ -1,8 +1,12 @@
+import { z } from "zod";
 import { useState } from "react";
 import { GitCommitHorizontal, ArrowUpRight, Clock3 } from "lucide-react";
 import { TaskIcon } from "./Queue";
 import { classify } from "../../../packages/core/src/kinds.ts";
-import type { Task } from "../../../packages/core/src/activity.ts";
+import {
+  canRetryByte,
+  type Task,
+} from "../../../packages/core/src/activity.ts";
 import type { Employee } from "./staff";
 import "./activity.css";
 
@@ -35,7 +39,50 @@ function outcome(t: Task) {
     return "Published";
   return "Done";
 }
-function Entry({ task: t, local }: { task: Task; local: boolean }) {
+function Entry({
+  task: t,
+  local,
+  retry,
+}: {
+  task: Task;
+  local: boolean;
+  retry: boolean;
+}) {
+  const [pending, setPending] = useState(false);
+  const [next, setNext] = useState<number>();
+  const [error, setError] = useState("");
+  async function retryJob() {
+    if (
+      pending ||
+      !window.confirm(
+        "Retry Byte #" +
+          t.id +
+          " with the original brief? If checks pass, Byte will push to main and deploy.",
+      )
+    )
+      return;
+    setPending(true);
+    setError("");
+    try {
+      const res = await fetch("/api/inbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ retryByte: t.id }),
+        signal: AbortSignal.timeout(16000),
+      });
+      if (res.status === 409)
+        return setError("Retry unavailable. Check the latest run.");
+      if (!res.ok) throw Error();
+      setNext(
+        z.object({ id: z.number().int().positive() }).parse(await res.json())
+          .id,
+      );
+    } catch {
+      setError("Retry unconfirmed. Check the queue before trying again.");
+    } finally {
+      setPending(false);
+    }
+  }
   const date = new Date(t.finished ?? t.started ?? t.created);
   const status = outcome(t);
   const detail = t.result?.replace(
@@ -108,6 +155,26 @@ function Entry({ task: t, local }: { task: Task; local: boolean }) {
           ↗
         </a>
       )}
+      {next ? (
+        <p role="status">Retried as #{next}</p>
+      ) : (
+        retry && (
+          <>
+            <button
+              className="retry-byte"
+              disabled={pending}
+              onClick={() => void retryJob()}
+            >
+              {pending ? "Queuing…" : "Retry #" + t.id}
+            </button>
+            {error && (
+              <p role="alert" className="issue">
+                {error}
+              </p>
+            )}
+          </>
+        )
+      )}
       <div className="run-time">
         <time dateTime={date.toISOString()}>{stamp.format(date)}</time>
         {duration(t) && (
@@ -123,11 +190,13 @@ function Entry({ task: t, local }: { task: Task; local: boolean }) {
 }
 export function Terminal({
   person,
+  founder,
   tasks,
   connected,
   local,
 }: {
   person: Employee;
+  founder: boolean;
   tasks: Task[];
   connected: boolean;
   local: boolean;
@@ -146,7 +215,18 @@ export function Terminal({
   if (person.name === "Byte")
     filters.Commits = history.filter((t) => t.commit && t.state === "done");
   function entries(rows: Task[]) {
-    return rows.map((t) => <Entry key={t.id} task={t} local={local} />);
+    return rows.map((t) => (
+      <Entry
+        key={t.id}
+        task={t}
+        local={local}
+        retry={
+          founder &&
+          canRetryByte(t) &&
+          !mine.some((other) => other.id > t.id && other.title === t.title)
+        }
+      />
+    ));
   }
   return (
     <div className="terminal">

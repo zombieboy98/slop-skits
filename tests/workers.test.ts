@@ -221,3 +221,38 @@ await test("Reel publication stays in production with a safe writer diagnostic",
   );
   db.close();
 });
+
+await test("Byte retries a failed draft once with its original brief and priority", async (t) => {
+  const db = await openInbox(":memory:");
+  t.after(() => db.close());
+  const work = db.work;
+  const id = await work.assign(
+    "Byte",
+    "Implement a feature · Brief #29",
+    "original brief",
+    "High",
+  );
+  await work.start(id);
+  await work.progress(id, "Drafting code changes");
+  await work.finish(
+    id,
+    1,
+    "Drafting code changes failed. The model request did not complete.",
+  );
+  const attempts = await Promise.all([work.retryByte(id), work.retryByte(id)]);
+  assert.deepEqual(attempts, [id + 1, null]);
+  const tasks = await work.list();
+  assert.equal(tasks.find((t) => t.id === id)?.state, "failed");
+  assert.equal(tasks.find((t) => t.id === id + 1)?.priority, "High");
+  assert.deepEqual(await work.claim(id + 1, day(), true), {
+    brief: "original brief",
+  });
+  await work.progress(id + 1, "Verifying Vercel deployment");
+  await work.finish(
+    id + 1,
+    1,
+    "Verifying Vercel deployment failed. Unconfirmed.",
+  );
+  assert.equal(await work.retryByte(id + 1), null);
+  assert.equal(await work.retryByte(id), null);
+});

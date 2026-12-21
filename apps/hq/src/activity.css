@@ -179,3 +179,12 @@ aside.desk-panel {
     gap: 7px;
   }
 }
+.terminal .retry-byte {
+  margin-top: 6px;
+  padding: 9px 15px;
+  border-radius: 9px;
+  background: #ffd077;
+  color: #20192a;
+  font-size: 14px;
+  font-weight: 700;
+}
