@@ -79,7 +79,11 @@ try {
     );
   }
   await page.getByText("Audience impact", { exact: true }).click();
-  await page.getByText("What Pip decided").waitFor();
+  await page.locator(".signals").getByText(/Reads/).waitFor();
+  await page
+    .locator(".signals")
+    .getByText(/Shares/)
+    .waitFor();
   await page.getByLabel("Close impact").click();
   async function signIn(bad = false) {
     await page.getByText("Message PM").click();
@@ -101,7 +105,7 @@ try {
     .click();
   const readiness = page.getByRole("dialog", { name: "Studio readiness" });
   await readiness.getByText("Worker pickup paused").waitFor();
-  await readiness.getByText(/Automatic publication/).waitFor();
+  await readiness.getByText(/Comic publication/).waitFor();
   await readiness.getByRole("button", { name: "Dismiss readiness" }).click();
   await page.locator(".queue summary").click();
   await page.waitForFunction(
@@ -153,6 +157,8 @@ try {
   await signIn();
   await page.getByText("Company direction & production").click();
   await page.getByText(/ACTIVE · V3/).waitFor();
+  assert.equal(await page.getByLabel("Comics per batch").inputValue(), "10");
+  await page.getByText("Schedule daily · 7 PM PHT").waitFor();
   await page.getByRole("button", { name: "Start production" }).click();
   await page.getByText("Pause production").click();
   await page.getByText("Resume batch").waitFor();
