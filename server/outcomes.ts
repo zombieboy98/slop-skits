@@ -22,6 +22,7 @@ const causes = new Map([
     "Invalid model response",
     "The generated response did not match the requested format.",
   ],
+  ["Model timeout", "The model request exceeded its time limit."],
   ["Codex unavailable", "The model request did not complete."],
   ["Invalid cast", "The scene needs two distinct voices and both speakers."],
   [

@@ -124,6 +124,7 @@ export async function byte(
       prompt,
     changes,
     folder,
+    { timeout: 15 * 60_000 },
   );
   stage("Validating patch");
   const patch = await buildPatch(dir, plan.edits);

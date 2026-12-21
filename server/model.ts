@@ -12,13 +12,14 @@ export async function structured<T>(
   prompt: string,
   response: z.ZodType<T>,
   scratch = dir,
+  { timeout = 180_000, binary = codexBinary() } = {},
 ) {
   const schema = join(scratch, "schema.json");
   writeFileSync(schema, JSON.stringify(z.toJSONSchema(response)));
   const output = join(scratch, "response.json");
   await new Promise<void>((resolve, reject) => {
     const child = spawn(
-      codexBinary(),
+      binary,
       [
         "exec",
         "--ephemeral",
@@ -37,7 +38,7 @@ export async function structured<T>(
         cwd: dir,
         env: { HOME: process.env.HOME, PATH: process.env.PATH },
         stdio: ["pipe", "pipe", "ignore"],
-        timeout: 180000,
+        timeout,
       },
     );
     let failure = "Codex unavailable";
@@ -52,9 +53,12 @@ export async function structured<T>(
     });
     child.on("error", reject);
     child.stdin.on("error", reject);
-    child.on("close", (code) =>
-      code === 0 ? resolve() : reject(Error(failure)),
-    );
+    child.on("close", (code) => {
+      // The spawn timeout is the only place this worker kills the child.
+      if (child.killed) reject(Error("Model timeout"));
+      else if (code === 0) resolve();
+      else reject(Error(failure));
+    });
     child.stdin.end(prompt);
   });
   try {
