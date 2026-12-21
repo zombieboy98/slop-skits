@@ -13,7 +13,7 @@ export const staff = [
     color: "#ef8cba",
     x: 0,
     detail:
-      "Turns approved briefs into skits using the audio library and reusable assets.",
+      "Writes original dialogue and directs local voices, shots and sound effects for each joke.",
   },
   {
     name: "Byte",

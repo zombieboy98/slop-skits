@@ -43,11 +43,15 @@ For optional external research, set `YOUTUBE_API_KEY` in the worker's root `.env
 
 Pip's private brief asks which moment commenters mention, what may explain it, and how to test an original version with a measurable outcome. Search rank and selected comments cannot establish causality. External comments do not count as feed reactions or justify changes to the standing playbook.
 
-### Staff and recorded audio
+### Local voices and audio research
 
-Pip can appoint specialist employees, assign memo work and change versioned standing instructions from discussions or batch planning. Specialists share Byte's worker slot. They do not gain deployment access or independent credentials. Open an employee while signed in to inspect instructions or suggest a restoration to Pip. Each new job pins a rule version. Restorations append a copy. Back up the Supabase database to protect both company and employee history.
+On the Apple Silicon HQ worker, run `bash server/workers/setup-voice.sh` once to install Python, MLX, VoxCPM2 and Whisper in the ignored `.data/voice` directory. Initial setup downloads several GB. Keep the worker awake. Speech synthesis and transcription run offline on the worker. Script planning still uses the configured model, verified recordings go to the private Supabase audio library and finished videos publish to R2. Check local Studio readiness before assigning Reel.
 
-The private Audio library accepts a line, source link, language, country, category, niche and optional recording. A link alone cannot be used to render. Production waits for playable audio. The importer stores up to 30 seconds of mono audio in Supabase Postgres. Verify reuse permissions before public distribution. Reel selects one to three distinct recordings totaling at least six seconds. Subtitles follow the recording cues, and only the active speaker’s mouth responds to sound levels. Setup and punchline notes stay off screen. New scripts rotate through eight scenes, starting with the least recently published. These include a split-screen call with a prop crossing between rooms and a feline news broadcast with a full-screen reveal. Each has its own physical gag. New videos run 10–30 seconds at 1080 × 1920.
+Reel writes the joke first for both individual and scheduled jobs. It chooses two synthetic voices, a fixed scene or a named location, looks, delivery, pauses and an optional sound effect. Echo records lines, trims silence, levels the takes and checks timing, pitch variation and transcription. A rejected line gets one retake. Failed dialogue never falls back to old audio. These automated checks cannot judge acting quality. The reveal follows the final original line. Short, cleared reactions can follow it. Set `ECHO_MEME_IDS` to eligible comma-separated Audio library IDs after verifying reuse permission. Default is empty. Imported audio and legacy checkpoints remain intact.
+
+Assign Echo “Research reactions to…” for an evidence memo or “Record…” for up to four new voice-library takes. Echo can use local comments, existing catalog information and optional YouTube research. External research links are leads only. No remote speech endpoint is used. Other specialists remain advisory. Pip can update versioned playbooks. Jobs pin instructions at start.
+
+The Filipino preset uses the [QnVoice synthetic reference](https://huggingface.co/CholoAsis/qnvoice-filipino-voxcpm2-gguf). Asis, O. P. (2026). [Offline Filipino Speech on iOS with Quantized VoxCPM2](https://doi.org/10.5281/zenodo.24022272) [Preprint]. Zenodo. The other presets are locally designed with [VoxCPM2](https://huggingface.co/mlx-community/VoxCPM2-4bit).
 
 ## Public feed
 
@@ -75,11 +79,11 @@ While HQ is running, Byte and Reel independently claim approved work every 1.5 s
 
 Byte starts coding only on a clean main checkout matching origin/main. Byte can inspect tracked project files and edit or add text files anywhere in the repository, including its own worker, release scripts, hooks, configuration, migrations and tests. The isolated source snapshot excludes local secrets, dependency directories and Git metadata. The current release runner and hooks govern changes to their own source. Each new code task gets an isolated candidate clone and one commit covering a single feature or fix and its tests. Byte writes a descriptive subject and a Studio-Task trailer. The verified SHA links the task history to GitHub. Its definition of done requires type checking, lint, unit tests, both builds, a browser secret scan, Studio and feed browser tests, the migration gate, a normal push to main, remote SHA verification and a local fast-forward. Keep Chrome installed for the browser checks. The worker stops on errors or divergence. It never force-pushes, stages unrelated work or replays historical patches. If a push succeeded but local synchronization failed, check the remote commit before retrying. Reel submits new individual skits to Pip. Approved scripts use the same verified R2 publication and metadata pipeline as daily batches. Pausing production also pauses individual releases. Earlier private drafts stay private. Analysis and research briefs can produce review memos. For a standalone production release, assign Byte `Deploy main`. It releases clean committed main through the normal gates. If already synced, a new empty release commit triggers a fresh Vercel build. Use `Prepare deployment checklist` for advice only. Both code and release jobs check the pushed SHA’s Vercel status for up to five minutes using authenticated GitHub CLI (`gh`). An unconfirmed deployment leaves the pushed commit intact. Outputs live in .data/outputs and are linked from the workstation history. Keep the server on loopback.
 
-Use `corepack pnpm agent list` to inspect the queue. These two exact command patterns enqueue local jobs with no model calls.
+Use `corepack pnpm agent list` to inspect the queue. Project checks run without a model. Reel requests use the script writer and local cast.
 
 ```sh
 corepack pnpm agent queue Byte "Run project checks"
-corepack pnpm agent queue Reel "Render: My boss said to give him some space. | I may have overdelivered."
+corepack pnpm agent queue Reel "Make a short Taglish skit about my boss asking for space"
 ```
 
 Custom assigned titles can invoke Codex. A trusted local command can also report its own activity using `corepack pnpm agent run Byte "Task name" <executable> [args...]`. Do not include secrets in task titles or briefs.

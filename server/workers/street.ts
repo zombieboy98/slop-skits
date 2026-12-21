@@ -8,6 +8,7 @@ const colors = {
   coral: "#f57767",
 };
 export type Wardrobe = {
+  performance?: Skit["performance"];
   palette: keyof typeof colors;
   outfit: "jersey" | "pambahay";
 };
@@ -110,6 +111,7 @@ export function street(
   elapsed: number,
   speaker: number,
   mouth: number,
+  shot = -1,
 ) {
   if (scene === "news")
     return broadcast(seconds, elapsed, speaker, mouth, props[prop]);
@@ -128,7 +130,7 @@ export function street(
         elapsed >= 0 && side === 1,
         side === speaker ? mouth : 0,
         side === speaker,
-        side ? 3 : 1,
+        style.performance?.looks[side] ?? (side ? 3 : 1),
       ),
     );
   const { back, front, left, right, scale, lift, jump } = setPieces(
@@ -137,6 +139,7 @@ export function street(
     elapsed,
     props[prop],
     background,
+    style.performance?.set,
   );
   const cut = elapsed >= 0;
   const variant = [
@@ -174,11 +177,12 @@ export function street(
             ? (side ? 8 : -8) * Math.exp(-elapsed * 1.5)
             : 0;
     const look =
+      style.performance?.looks[side] ??
       (variant +
         side * 3 +
         Object.keys(colors).indexOf(style.palette) +
         (style.outfit === "jersey" ? 2 : 0)) %
-      4;
+        4;
     const outfit: Wardrobe = side
       ? {
           palette: style.palette === "coral" ? "pandan" : "coral",
@@ -190,13 +194,17 @@ export function street(
   const talking = speaker >= 0;
   const close =
     talking &&
-    (scene === "office" || scene === "karaoke") &&
+    (style.performance
+      ? shot > 0 && shot % 3 !== 0 && elapsed < 0
+      : scene === "office" || scene === "karaoke") &&
     Math.abs(elapsed) > 0.95;
   const chase = scene === "beach" && cut && !talking;
   const camera = chase
     ? 1.65
     : close
-      ? 1.52
+      ? style.performance
+        ? 1.86
+        : 1.52
       : seconds < 0.7
         ? 1.12 - (0.12 * seconds) / 0.7
         : cut
@@ -215,6 +223,10 @@ export function street(
     360 * (1 - camera),
     Math.min(0, (close || chase ? 180 : focus) - focus * camera),
   );
-  const dy = chase ? 320 - 440 * camera : close ? -57 : 324 * (1 - camera);
+  const dy = chase
+    ? 320 - 440 * camera
+    : close
+      ? 300 - 290 * camera
+      : 324 * (1 - camera);
   return `<g transform="translate(${dx} ${dy}) scale(${camera})">${back + actor(0) + actor(1) + front}</g>`;
 }

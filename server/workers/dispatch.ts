@@ -1,7 +1,8 @@
-import { lineup, sequences } from "../storyboard.ts";
+import { echoResearch } from "./echo.ts";
+import { lineup, locations } from "../storyboard.ts";
 import { database } from "../database.ts";
-import { sounds } from "../sounds.ts";
-import { editorial, skit } from "./editorial.ts";
+import { voiceReady } from "./voice.ts";
+import { editorial } from "./editorial.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -55,7 +56,7 @@ export function mode(t: Task) {
     )
   )
     return "release";
-  if (t.agent === "Reel" && t.title.startsWith("Render: ")) return "render";
+
   return "model";
 }
 export async function execute({
@@ -88,6 +89,12 @@ export async function execute({
         summary: "Production release verified on GitHub and Vercel",
         commit,
       };
+    }
+    if (task.agent === "Echo") {
+      stage("Researching audio and preparing local voices");
+      const summary = await echoResearch(folder, task.title, prompt);
+      writeFileSync(out + ".txt", summary);
+      return { summary, artifact: "txt" };
     }
     if (!["Byte", "Reel"].includes(task.agent)) {
       stage("Preparing specialist findings");
@@ -139,7 +146,8 @@ export async function execute({
         artifact: "patch",
       };
     }
-    stage("Selecting a recording");
+    if (!voiceReady()) throw Error("Voice unavailable");
+    stage("Writing original dialogue and recording local voices");
     const db = await database(process.env.HQ_DB);
     try {
       const direction = await db
@@ -148,53 +156,24 @@ export async function execute({
         )
         .get();
       if (!direction) throw Error("Company direction required");
-      const library = sounds(db);
-      const recordings = (await library.list())
-        .filter((r) => r.seconds > 0)
-        .slice(0, 30)
-        .map(({ id, line, language, country, seconds }) => ({
-          id,
-          line,
-          language,
-          country,
-          seconds,
-        }));
-      const scenes = await lineup(db, 1);
-      const first = sequences(recordings).entries().next().value;
-      if (!first) throw Error("No recording");
-      const [, setup, punchline] =
-        task.title
-          .replace(/ · Brief #\d+$/, "")
-          .match(/^Render: (.+?) \| (.+)$/) ?? [];
-      stage("Writing captions");
-      const data =
-        mode(task) === "render"
-          ? skit.parse({
-              scene: scenes[0],
-              reveal: "receipt",
-              extra: first[0].split("-").slice(1).map(Number),
-              outfit: "jersey",
-              palette: "mango",
-              title: setup,
-              setup,
-              punchline,
-              category: "Comedy",
-              niche: scenes[0],
-              tags: "Filipino comedy, situational humor",
-              country: "PH",
-              audioId: Number(first[0].split("-")[0]),
-              seconds: first[1],
-            })
-          : (
-              await editorial.write({
-                count: 1,
-                audio: recordings,
-                scenes,
-                direction: direction.message,
-                brief: JSON.stringify({ assignment: task.title, brief }),
-                playbook: { instructions: policy },
-              })
-            )[0];
+      const [data] = await editorial.write(
+        {
+          count: 1,
+          audio: [],
+          scenes: await lineup(db, Object.keys(locations).length),
+          direction: direction.message,
+          brief: JSON.stringify({ assignment: task.title, brief }),
+          playbook: { instructions: policy },
+          recentTitles: (
+            await db
+              .prepare(
+                "SELECT title FROM slopskits.clips WHERE published>0 ORDER BY published DESC LIMIT 20",
+              )
+              .all()
+          ).map((r) => String(r.title)),
+        },
+        db,
+      );
       if (!data) throw Error("Missing script");
       stage("Queueing for publication");
       await singles(db).submit(task.id, data, Number(direction.id));

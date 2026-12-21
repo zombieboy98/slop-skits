@@ -1,3 +1,4 @@
+import { voiceReady } from "./workers/voice.ts";
 import { connection } from "./database.ts";
 import { readAllowance } from "./allowance.ts";
 import { trackUsage } from "./model.ts";
@@ -259,23 +260,24 @@ const app = httpServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json");
     void checkStudio(req.headers["x-recheck"] === "1", enabled, aiEnabled)
-      .then(async (report) =>
+      .then((report) => {
+        const ready = voiceReady();
         res.end(
           JSON.stringify({
             ...report,
             checks: [
               ...report.checks,
               {
-                name: "Recorded audio",
-                status: (await floor.audio.ready()) ? "pass" : "fail",
-                detail: (await floor.audio.ready())
-                  ? "Recordings available"
-                  : "Add an existing recording in Pip’s audio library before production.",
+                name: "Echo local voices",
+                status: ready ? "pass" : "fail",
+                detail: ready
+                  ? "Offline voice and transcription models installed"
+                  : "Install local voices on the worker before producing new skits.",
               },
             ],
           }),
-        ),
-      )
+        );
+      })
       .catch(() => res.writeHead(503).end());
     return;
   }

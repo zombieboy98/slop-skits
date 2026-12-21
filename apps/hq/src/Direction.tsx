@@ -106,8 +106,8 @@ export function Direction({
       <h3>Video production</h3>
       {!audioReady && (
         <p>
-          Waiting for a recording. Add a file in Audio library. A queued batch
-          will wait for audio before using AI runs.
+          Echo records original dialogue on the worker. You can start without
+          uploading any meme audio.
         </p>
       )}
       {current ? (

@@ -8,18 +8,18 @@ export const locations = {
     "Moving jeepney. Passenger pays driver. An absurd avalanche of the selected item comes back as change.",
   court:
     "Barangay basketball court. Shooter shoots, defender watches. The hoop returns the selected item instead of the ball.",
-  news:
-    "Live TV. A tabby anchor and a black cat correspondent in an inset. The breaking story takes over the screen: the selected item on a rotating news graphic. Both cats stare in shock.",
+  news: "Live TV. A tabby anchor and a black cat correspondent in an inset. The breaking story takes over the screen: the selected item on a rotating news graphic. Both cats stare in shock.",
   karaoke:
     "Videoke stage. Singer and judge. The score collapses to zero, the selected item rains onto the stage.",
   office:
     "Night shift. Worker and supervisor. A printer jams, then spits out a tower of the selected item.",
-  call:
-    "Split-screen video call. A is in a sunny room above, B in a bedroom at night below. The selected item falls through the divider from A to B and bounces on B's head.",
+  call: "Split-screen video call. A is in a sunny room above, B in a bedroom at night below. The selected item falls through the divider from A to B and bounces on B's head.",
   beach:
     "Beach at sunset. Tourist and vendor. A crab steals the selected item and scuttles away.",
   store:
     "Sari-sari store. Customer and shopkeeper. Selected item grows absurdly large between them.",
+  location:
+    "Build a named location using set.name (short sign), place (counter, home or street) and time (day, sunset or night). Two actors. Optional prop pops into view on the last line.",
 } satisfies Partial<Record<Skit["scene"], string>>;
 type Location = keyof typeof locations;
 export function rotation(recent: string[], count: number) {
@@ -85,7 +85,13 @@ export function writingPlan(audio: Recording[], scenes: Location[]) {
   if (!choices.size)
     throw Error("Need six seconds of distinct playable recordings");
   const slot = skit
-    .omit({ seconds: true, audioId: true, extra: true, scene: true })
+    .omit({
+      performance: true,
+      seconds: true,
+      audioId: true,
+      extra: true,
+      scene: true,
+    })
     .extend({
       sequence: z.enum([...choices.keys()]),
       reveal: z.enum(["rice", "phone", "fishball", "receipt"]),

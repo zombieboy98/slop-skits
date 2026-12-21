@@ -14,6 +14,16 @@ const causes = new Map([
     "Protected release code",
     "The patch would change a protected release file.",
   ],
+  ["Voice unavailable", "Local voice models need setup on the worker."],
+  [
+    "Voice check failed",
+    "A spoken line failed local quality checks after a retake.",
+  ],
+  [
+    "Voice duration",
+    "The recorded dialogue was outside the supported duration.",
+  ],
+  ["Repeated dialogue", "The script repeated a previous line."],
   ["Empty patch", "The proposed edits produced no code changes."],
   ["Expected clean main", "The checkout needs a clean main branch."],
   [
@@ -59,7 +69,9 @@ const stages = [
   "Checking main before integration",
   "Verifying origin/main and syncing checkout",
   "Drafting code changes",
+  "Researching audio and preparing local voices",
   "Selecting a recording",
+  "Writing original dialogue and recording local voices",
   "Writing captions",
   "Preparing specialist findings",
   "Preparing review notes",

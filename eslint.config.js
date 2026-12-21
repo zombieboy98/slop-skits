@@ -1,6 +1,6 @@
 import ts from "typescript-eslint";
 export default [
-  { ignores: ["**/dist/**", "**/node_modules/**"] },
+  { ignores: [".data/**", "**/dist/**", "**/node_modules/**"] },
   ...ts.configs.recommendedTypeChecked.map((rule) => ({
     ...rule,
     files: ["**/*.{ts,tsx}"],

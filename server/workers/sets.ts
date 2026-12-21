@@ -24,6 +24,7 @@ export function setPieces(
   elapsed: number,
   prop: string,
   shop: string,
+  set?: NonNullable<Skit["performance"]>["set"],
 ) {
   const after = elapsed >= 0,
     e = Math.max(elapsed, 0),
@@ -36,6 +37,46 @@ export function setPieces(
     lift = 0,
     jump = 0;
   switch (scene) {
+    case "location": {
+      const name = (set?.name || "SA KANTO")
+        .toUpperCase()
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+      const night = set?.time === "night";
+      const room = set?.place === "home";
+      const counter = set?.place === "counter";
+      const view = night
+        ? sky("#151640", "#774c89")
+        : set?.time === "sunset"
+          ? sky("#be5277", "#ffcc78")
+          : sky("#52c6e6", "#fce6aa");
+      back =
+        view +
+        `<circle cx="275" cy="212" r="39" fill="#fff0aa"/>` +
+        city(0.3) +
+        `<path d="M0 325H360V640H0Z" fill="${night ? "#454861" : "#df9573"}"/>` +
+        (room || counter
+          ? `<path d="M0 0H360V368H0ZM60 173V316H300V173Z" fill="${counter ? "#108882" : "#ce7067"}" fill-rule="evenodd"/>
+        <path d="M180 172V320M58 243H301" stroke="#553147" stroke-width="9"/>`
+          : "") +
+        (room
+          ? '<rect x="12" y="303" width="336" height="167" rx="32" fill="#357272"/><rect x="30" y="346" width="300" height="84" rx="23" fill="#78b9a4"/>'
+          : "") +
+        `<rect x="25" y="110" width="310" height="54" rx="9" fill="#282039" stroke="#ffa75c" stroke-width="4"/>${sign(name, 180, 145, Math.min(22, 370 / (set?.name.length || 10)))}`;
+      front = counter
+        ? '<path d="M0 392H360V640H0Z" fill="#8c4942"/><path d="M0 397H360" stroke="#ffd282" stroke-width="21"/>'
+        : "";
+      if (after)
+        front += item(
+          prop,
+          180,
+          375,
+          0.84 * Math.min(1, e * 6) * (1 + 0.35 * bounce),
+          -9 * bounce,
+        );
+      break;
+    }
     case "jeepney": {
       back =
         sky("#f47d68", "#ffe3a8") +

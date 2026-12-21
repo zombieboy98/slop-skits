@@ -24,7 +24,7 @@ export async function publish(
   await render(video, file, {
     ...video,
     ...track,
-    payoff: payoffAt(video.seconds),
+    payoff: video.performance?.payoff ?? payoffAt(video.seconds),
   });
   const { stdout } = await promisify(execFile)(
     ffmpeg.path,

@@ -1,3 +1,4 @@
+import { voiceReady, accents } from "./workers/voice.ts";
 import { audienceSample, youtubeResearch } from "./research.ts";
 import { configuration } from "./assets.ts";
 import { payoffAt } from "./skit.ts";
@@ -183,7 +184,15 @@ export async function production(
       );
       await save(s);
     }
-    if (!(await audio.ready())) {
+    const localDialogue = io.write === editorial.write;
+    if (localDialogue && !s.videos.length && !voiceReady()) {
+      if (s.status !== "Waiting for local voices") {
+        s.status = "Waiting for local voices";
+        await checkpoint(s);
+      }
+      return;
+    }
+    if (!localDialogue && !(await audio.ready())) {
       if (s.status !== "Waiting for an existing recording") {
         s.status = "Waiting for an existing recording";
         await checkpoint(s);
@@ -228,7 +237,9 @@ export async function production(
       const recordings =
         phase === "publish"
           ? []
-          : (await audio.list()).filter((r) => r.seconds > 0);
+          : localDialogue
+            ? await accents(db)
+            : (await audio.list()).filter((r) => r.seconds > 0);
       const context = {
         direction: s.message,
         count: s.count,
@@ -317,21 +328,25 @@ export async function production(
         s.phase = "write";
         summary = s.brief;
       } else if (phase === "write") {
-        const scripts = await io.write({
-          direction: s.message,
-          audio: context.audio,
-          scenes: await lineup(db, s.count),
-          count: s.count,
-          brief: s.brief,
-          playbook: await work.rules.forJob(job),
-          recentTitles: (await library.feed())
-            .sort((a, b) => b.published - a.published)
-            .slice(0, 20)
-            .map((c) => c.title),
-        });
+        const scripts = await io.write(
+          {
+            direction: s.message,
+            audio: context.audio,
+            scenes: await lineup(db, s.count),
+            count: s.count,
+            brief: s.brief,
+            playbook: await work.rules.forJob(job),
+            recentTitles: (await library.feed())
+              .sort((a, b) => b.published - a.published)
+              .slice(0, 20)
+              .map((c) => c.title),
+          },
+          db,
+        );
+        const available = await audio.list();
         if (
           scripts.length !== s.count ||
-          scripts.some((v) => !validTiming(v, context.audio))
+          scripts.some((v) => !validTiming(v, available))
         )
           throw Error("Invalid recording timing or script count");
         s.videos = scripts;
@@ -417,7 +432,7 @@ export async function production(
               publicationTags(video),
               Date.now(),
               video.seconds,
-              payoffAt(video.seconds),
+              video.performance?.payoff ?? payoffAt(video.seconds),
             );
           await db
             .prepare(

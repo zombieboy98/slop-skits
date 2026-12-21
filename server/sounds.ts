@@ -38,14 +38,41 @@ export function sounds(db: Store) {
       const spare = pcm.length - clips.reduce((n, c) => n + c.pcm.length, 0);
       let at = Math.min(Math.round(rate * 0.35) * 2, Math.floor(spare / 6) * 2);
       const gap = Math.floor((spare - at) / (2 * clips.length)) * 2;
-      const cues = clips.map((c) => {
+      const cues = clips.map((c, i) => {
+        const beat = video.performance?.beats[i];
+        if (beat)
+          at = (i ? at : 0) + Math.round((beat.pauseMs * rate) / 1000) * 2;
         const start = at / (rate * 2);
         c.pcm.copy(pcm, at);
         at += c.pcm.length;
         const end = at / (rate * 2);
-        at += gap;
-        return { start, end, line: c.line };
+        if (!beat) at += gap;
+        return { start, end, line: c.line, speaker: beat?.speaker ?? i % 2 };
       });
+      const act = video.performance;
+      if (act && act.effect !== "none") {
+        const start = Math.round(act.payoff * rate);
+        for (let i = 0; i < rate * 0.35 && start + i < pcm.length / 2; i++) {
+          const t = i / rate;
+          const hz =
+            act.effect === "ding"
+              ? 1046
+              : act.effect === "pop"
+                ? 340 + 950 * t
+                : 96 - 88 * t;
+          const volume = act.effect === "ding" ? 8 : 24;
+          const sample =
+            Math.sin(2 * Math.PI * hz * t) * Math.exp(-t * volume) * 3200;
+          const offset = (start + i) * 2;
+          pcm.writeInt16LE(
+            Math.max(
+              -32768,
+              Math.min(32767, Math.round(pcm.readInt16LE(offset) + sample)),
+            ),
+            offset,
+          );
+        }
+      }
       return { pcm, cues };
     },
     async read(id: number) {
@@ -58,11 +85,23 @@ export function sounds(db: Store) {
     },
     async add(input: unknown, pcm: Buffer | null) {
       const r = sound.parse(input);
-      await db
+      const added = await db
         .prepare(
-          "INSERT INTO slopskits.sounds(line,source,language,country,category,niche,pcm) VALUES(?,?,?,?,?,?,?) ON CONFLICT(line,source) DO UPDATE SET pcm=excluded.pcm,language=excluded.language,country=excluded.country,category=excluded.category,niche=excluded.niche WHERE sounds.pcm IS NULL",
+          "INSERT INTO slopskits.sounds(line,source,language,country,category,niche,pcm) VALUES(?,?,?,?,?,?,?) ON CONFLICT(line,source) DO UPDATE SET pcm=excluded.pcm,language=excluded.language,country=excluded.country,category=excluded.category,niche=excluded.niche WHERE sounds.pcm IS NULL RETURNING id",
         )
         .run(r.line, r.source, r.language, r.country, r.category, r.niche, pcm);
+      return (
+        added.lastInsertRowid ||
+        Number(
+          (
+            await db
+              .prepare(
+                "SELECT id FROM slopskits.sounds WHERE line=? AND source=?",
+              )
+              .get(r.line, r.source)
+          )?.id,
+        )
+      );
     },
   };
 }
@@ -135,6 +174,12 @@ export function validTiming(
   library: { id: number; seconds: number }[],
 ) {
   const ids = [v.audioId, ...v.extra];
+  if (
+    v.performance &&
+    (v.performance.beats.length !== ids.length ||
+      v.performance.payoff >= v.seconds)
+  )
+    return false;
   return (
     ids.reduce(
       (total, id) =>
@@ -143,7 +188,9 @@ export function validTiming(
           Infinity),
       0,
     ) +
-      v.extra.length <=
+      (v.performance
+        ? v.performance.beats.reduce((total, b) => total + b.pauseMs / 1000, 0)
+        : v.extra.length) <=
     v.seconds
   );
 }

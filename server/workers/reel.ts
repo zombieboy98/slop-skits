@@ -8,14 +8,15 @@ import { pipeline } from "node:stream/promises";
 import sharp from "sharp";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
 import type { z } from "zod";
-import type { script } from "../skit.ts";
+import type { script, Skit } from "../skit.ts";
 export { script } from "../skit.ts";
 export type Track = Wardrobe & {
   seconds: number;
   pcm: Buffer;
   payoff: number;
   reveal: "rice" | "phone" | "fishball" | "receipt" | "none";
-  cues: { start: number; end: number; line: string }[];
+  performance?: Skit["performance"];
+  cues: { speaker?: number; start: number; end: number; line: string }[];
 };
 type Script = z.infer<typeof script>;
 function caption(line: string) {
@@ -72,7 +73,7 @@ export function performanceAt(track: Track, seconds: number) {
   const rms = Math.sqrt(energy / Math.max(1, end - start));
   return {
     text,
-    speaker: index % 2,
+    speaker: cue.speaker ?? index % 2,
     mouth: rms < 100 ? 0 : Math.min(1, Math.sqrt(rms / 5000)),
   };
 }
@@ -107,6 +108,7 @@ ${water ? '<path d="M0 0H120L320 550Z M150 0H195L355 450Z" fill="white" opacity=
           seconds - track.payoff,
           speaker,
           mouth,
+          track.cues.findIndex((c) => seconds >= c.start && seconds < c.end),
         );
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 360 640">${bg}${caption(text)}</svg>`;
 }

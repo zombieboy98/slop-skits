@@ -24,7 +24,7 @@ export async function employeePolicies(db: Store) {
   );
   await seed.run(
     "Reel",
-    "Start with an existing recording. Never generate dialogue or caption invented speech. Build a locally believable visual reversal around the line. Use reusable characters, outfits and props. Target 10–30 seconds in 1080 × 1920. Check timing, audio, readability and metadata.",
+    "Write original conversational Filipino or Taglish dialogue for local voice performance. Use meme audio only as an optional reaction. Build a locally believable visual reversal around the final line. Use reusable characters, outfits and props. Target 10–30 seconds in 1080 × 1920. Check timing, audio, readability and metadata.",
     Date.now(),
   );
   const team = async () =>

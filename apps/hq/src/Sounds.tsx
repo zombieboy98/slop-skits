@@ -38,8 +38,9 @@ export function Sounds() {
     >
       <summary>Audio library</summary>
       <p>
-        Save a line and its source. Attach an existing recording to make it
-        available to Reel. Use the same line and link to add a file later.
+        Echo saves original voiceovers here. You can also add recordings for
+        short reactions. Only cleared audio IDs enabled on the worker can be
+        used as accents.
       </p>
       <details>
         <summary>Add a sound</summary>
@@ -110,10 +111,14 @@ export function Sounds() {
               uses
             </small>
             <p>
-              <a href={r.source} target="_blank" rel="noreferrer">
-                Source ↗
-              </a>{" "}
-              · {r.seconds ? r.seconds.toFixed(1) + "s" : "Link only"}
+              {r.source.startsWith("https://slop-skits.vercel.app/#echo-") ? (
+                "Local voiceover"
+              ) : (
+                <a href={r.source} target="_blank" rel="noreferrer">
+                  Source ↗
+                </a>
+              )}{" "}
+              · #{r.id} · {r.seconds ? r.seconds.toFixed(1) + "s" : "Link only"}
             </p>
           </div>
         ))}
