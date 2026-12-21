@@ -54,9 +54,17 @@ export function scheduler(
                 );
               },
             });
-            if (task.agent === "Byte" && result.artifact === "patch") {
+            if (
+              task.agent === "Byte" &&
+              (result.artifact === "patch" || mode(task) === "release")
+            ) {
               if (!result.commit) throw Error("Unverified delivery");
-              await work.delivered(task.id, result.commit, result.summary);
+              await work.delivered(
+                task.id,
+                result.commit,
+                result.summary,
+                result.artifact === "patch" ? "patch" : null,
+              );
             } else {
               await work.progress(task.id, "Complete", result.artifact);
               await work.finish(task.id, 0, result.summary);

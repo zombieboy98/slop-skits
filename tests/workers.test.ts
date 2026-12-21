@@ -156,3 +156,38 @@ await test("public history shows safe failure causes and distinguishes a checkli
   );
   db.close();
 });
+await test("Byte runs explicit releases without a model or a fake patch", async () => {
+  const { mode } = await import("../server/workers/dispatch.ts");
+  const db = await openInbox(":memory:");
+  const id = await db.work.assign("Byte", "Deploy main · Brief #21");
+  const sha = "a".repeat(40);
+  await scheduler(
+    db.work,
+    false,
+    () => {},
+    ({ task }) => {
+      for (const title of [
+        "Publish the latest changes",
+        "Push to GitHub",
+        "Release to production",
+        "Deploy feed",
+      ])
+        assert.equal(mode({ ...task, title }), "release");
+      for (const title of [
+        "Fix and deploy search",
+        "Prepare deployment checklist",
+        "Deploy main dry run",
+        "Publish an analysis of recent results",
+      ])
+        assert.equal(mode({ ...task, title }), "model");
+      assert.equal(mode({ ...task, agent: "Reel" }), "model");
+      return Promise.resolve({ summary: "Verified", commit: sha });
+    },
+  )();
+  const job = (await db.work.list()).find((t) => t.id === id);
+  assert.equal(job?.state, "done");
+  assert.equal(job?.artifact, null);
+  assert.equal(job?.commit, sha);
+  assert.equal(await db.work.used(day()), 0);
+  db.close();
+});

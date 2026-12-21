@@ -11,7 +11,12 @@ import { z } from "zod";
 
 import type { Task } from "../../packages/core/src/activity.ts";
 import { structured } from "../model.ts";
-import { deliveryBase, deliver } from "./delivery.ts";
+import {
+  deliveryBase,
+  deliver,
+  releaseMain,
+  verifyDeployment,
+} from "./delivery.ts";
 import { byte } from "./byte.ts";
 import { singles } from "../singles.ts";
 export type Job = {
@@ -28,7 +33,7 @@ export type Output = {
 import { checks } from "../checks.ts";
 export function memoType(title: string) {
   if (
-    /^(deploy|publish|push|release|migrate|rollback|prepare (?:a |the )?(?:deployment|release))\b/i.test(
+    /^(?:prepare (?:a |the )?(?:deployment|release)\b|(?:deploy|publish|push|release|migrate|rollback)\b.*\b(?:checklist|plan only|dry run|preview only)\b)/i.test(
       title,
     )
   )
@@ -43,6 +48,13 @@ export function memoType(title: string) {
 }
 export function mode(t: Task) {
   if (t.agent === "Byte" && checks.test(t.title)) return "checks";
+  if (
+    t.agent === "Byte" &&
+    /^(?:deploy|redeploy|publish|push|release|ship)(?: (?:the|this|current|latest|pending|committed|local|production|changes|code|site|app|feed|studio|main|branch|slopskits|to|on|and|github|vercel|origin\/main|now|it|build|version|release|commit|push|publish|deploy))*[.!]?(?: · Brief #\d+)?$/i.test(
+      t.title.trim(),
+    )
+  )
+    return "release";
   if (t.agent === "Reel" && t.title.startsWith("Render: ")) return "render";
   return "model";
 }
@@ -67,6 +79,15 @@ export async function execute({
         timeout: 180000,
       });
       return { summary: "Types, lint, tests and builds passed" };
+    }
+    if (mode(task) === "release") {
+      const commit = await releaseMain(task.id, stage);
+      stage("Verifying Vercel deployment");
+      await verifyDeployment(commit);
+      return {
+        summary: "Production release verified on GitHub and Vercel",
+        commit,
+      };
     }
     if (!["Byte", "Reel"].includes(task.agent)) {
       stage("Preparing specialist findings");
@@ -110,6 +131,8 @@ export async function execute({
         stage,
       );
       const sha = await deliver(base, out + ".patch", task.id, subject, stage);
+      stage("Verifying Vercel deployment");
+      await verifyDeployment(sha);
       return {
         summary,
         commit: sha,

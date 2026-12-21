@@ -11,10 +11,11 @@ export async function structured<T>(
   dir: string,
   prompt: string,
   response: z.ZodType<T>,
+  scratch = dir,
 ) {
-  const schema = join(dir, "schema.json");
+  const schema = join(scratch, "schema.json");
   writeFileSync(schema, JSON.stringify(z.toJSONSchema(response)));
-  const output = join(dir, "response.json");
+  const output = join(scratch, "response.json");
   await new Promise<void>((resolve, reject) => {
     const child = spawn(
       codexBinary(),

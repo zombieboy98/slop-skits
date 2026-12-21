@@ -5,7 +5,7 @@ const labels = {
   Analysis: "Analyze audience data",
   Development: "Develop software",
   Testing: "Test the app",
-  Deployment: "Prepare deployment",
+  Deployment: "Production deployment",
   Research: "Research ideas",
   Planning: "Review a brief",
   Production: "Produce a skit",

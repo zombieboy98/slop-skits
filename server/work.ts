@@ -153,12 +153,17 @@ export async function openWork(db: Store) {
         )
         .run(Date.now(), id);
     },
-    async delivered(id: number, sha: string, summary: string) {
+    async delivered(
+      id: number,
+      sha: string,
+      summary: string,
+      artifact: "patch" | null = "patch",
+    ) {
       return await db.atomic(async () => {
         await db
           .prepare("INSERT INTO slopskits.deliveries(job,sha) VALUES(?,?)")
           .run(id, commitSha.parse(sha));
-        await this.progress(id, "Complete", "patch");
+        await this.progress(id, "Complete", artifact);
         await this.finish(id, 0, summary);
       });
     },

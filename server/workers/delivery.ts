@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { appendFile, mkdtemp, rm, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import { configuration } from "../assets.ts";
 
@@ -35,7 +36,7 @@ export async function deliveryBase(root = process.cwd()) {
   return base;
 }
 
-async function publish(cwd: string, base: string) {
+async function publish(cwd: string, base?: string) {
   const database = configuration().DATABASE_URL;
   await exec(process.execPath, [resolve("server/release.ts")], {
     cwd,
@@ -55,7 +56,7 @@ async function publish(cwd: string, base: string) {
 // leaves the live checkout and index untouched.
 export async function deliver(
   base: string,
-  patch: string,
+  patch: string | null,
   id: number,
   subject: string,
   stage: (s: string) => void,
@@ -86,14 +87,17 @@ export async function deliver(
       "origin",
       await git(root, "remote", "get-url", "origin"),
     );
-    await candidate("config", "core.hooksPath", ".githooks");
-    await candidate("apply", "--index", "--whitespace=error", resolve(patch));
+    // Use the current release hooks while testing changes to the hooks themselves.
+    await candidate("config", "core.hooksPath", resolve(root, ".githooks"));
+    if (patch !== null)
+      await candidate("apply", "--index", "--whitespace=error", resolve(patch));
     await candidate(
       "-c",
       "user.name=Byte",
       "-c",
       "user.email=byte@slopskits.invalid",
       "commit",
+      ...(patch === null ? ["--allow-empty"] : []),
       "-m",
       subject,
       "-m",
@@ -122,4 +126,65 @@ export async function deliver(
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+// An explicit release ships committed main. When main already matches origin,
+// create a new release commit so the Git integration triggers a fresh build.
+export async function releaseMain(
+  id: number,
+  stage: (s: string) => void,
+  root = process.cwd(),
+  release = publish,
+) {
+  stage("Checking main before integration");
+  const sha = await cleanMain(root);
+  const remote = (
+    await git(root, "ls-remote", "--exit-code", "origin", "refs/heads/main")
+  ).split(/\s/)[0];
+  if (remote === sha)
+    return deliver(
+      sha,
+      null,
+      id,
+      "Redeploy SlopSkits production",
+      stage,
+      root,
+      release,
+    );
+  if (!remote || (await git(root, "merge-base", remote, sha)) !== remote)
+    throw Error("Sync main with origin before working");
+  stage("Running checks, browser tests, migrations and main push");
+  await release(root);
+  if ((await deliveryBase(root)) !== sha) throw Error("Unverified delivery");
+  return sha;
+}
+
+async function vercelStatus(sha: string) {
+  const { stdout } = await exec(
+    "gh",
+    [
+      "api",
+      "repos/{owner}/{repo}/commits/" + sha + "/status",
+      "--jq",
+      '.statuses | map(select(.context=="Vercel")) | first | .state',
+    ],
+    { timeout: 15000 },
+  );
+  return stdout.trim();
+}
+
+export async function verifyDeployment(
+  sha: string,
+  status = vercelStatus,
+  delay = 10000,
+) {
+  const deadline = Date.now() + 300000;
+  do {
+    const result = await status(sha).catch(() => "unknown");
+    if (result === "success") return;
+    if (result === "failure" || result === "error")
+      throw Error("Vercel failed");
+    await wait(delay);
+  } while (Date.now() < deadline);
+  throw Error("Vercel unconfirmed");
 }

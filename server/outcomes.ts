@@ -30,6 +30,14 @@ const causes = new Map([
     "Checkout changed during release",
     "The checkout changed during release. Check GitHub before retrying.",
   ],
+  [
+    "Vercel failed",
+    "GitHub received the commit but Vercel reported a failed deployment.",
+  ],
+  [
+    "Vercel unconfirmed",
+    "GitHub received the commit but the Vercel deployment could not be confirmed.",
+  ],
   ["Unverified delivery", "The worker could not verify a commit on GitHub."],
   ["Studio tests", "The Studio browser tests failed."],
   ["Feed tests", "The feed browser tests failed."],
@@ -43,6 +51,7 @@ const causes = new Map([
   ["ETIMEDOUT", "The operation timed out."],
 ]);
 const stages = [
+  "Verifying Vercel deployment",
   "Validating patch",
   "Checking TypeScript",
   "Running checks, browser tests, migrations and main push",

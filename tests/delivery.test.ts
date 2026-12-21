@@ -10,7 +10,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deliveryBase, deliver } from "../server/workers/delivery.ts";
+import {
+  deliveryBase,
+  deliver,
+  releaseMain,
+  verifyDeployment,
+} from "../server/workers/delivery.ts";
 
 await test("Byte isolates failed checks, pushes only its tested commit and refuses unrelated edits", async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), "byte-git-"));
@@ -78,6 +83,49 @@ await test("Byte isolates failed checks, pushes only its tested commit and refus
     "Improve navigation\n\nStudio-Task: Byte-1",
   );
   assert.equal(readFileSync(file, "utf8"), "new\n");
+  const push = (dir: string) => {
+    git(dir, "push", "origin", "main");
+    return Promise.resolve();
+  };
+  const redeployed = await releaseMain(2, () => {}, root, push);
+  assert.notEqual(redeployed, sha);
+  assert.equal(git(remote, "rev-parse", "main"), redeployed);
+  assert.equal(git(root, "diff", sha, redeployed), "");
+  writeFileSync(file, "committed work\n");
+  git(
+    root,
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=test@example.invalid",
+    "commit",
+    "-am",
+    "Ready to release",
+  );
+  const ahead = git(root, "rev-parse", "HEAD");
+  assert.equal(await releaseMain(3, () => {}, root, push), ahead);
+  assert.equal(git(remote, "rev-parse", "main"), ahead);
   writeFileSync(file, "local change\n");
+  await assert.rejects(
+    releaseMain(4, () => {}, root, push),
+    /clean main/,
+  );
   await assert.rejects(deliveryBase(root), /clean main/);
+});
+
+await test("Vercel verification follows the exact commit and reports failed builds", async () => {
+  const results = ["pending", "success"];
+  await verifyDeployment(
+    "abc",
+    (sha) => {
+      assert.equal(sha, "abc");
+      return Promise.resolve(results.shift() ?? "error");
+    },
+    1,
+  );
+  assert.equal(results.length, 0);
+  await assert.rejects(
+    verifyDeployment("abc", () => Promise.resolve("failure")),
+    /Vercel failed/,
+  );
 });
