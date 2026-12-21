@@ -83,6 +83,82 @@ try {
     await page
       .locator("main")
       .evaluate((el) => (el.scrollTop = el.clientHeight));
+    const comic = page.locator("article.comic");
+    await comic.waitFor();
+    assert.equal(await comic.count(), 1);
+    assert.equal(await comic.locator("video, .screen, .sound").count(), 0);
+    await page.waitForFunction(() => document.querySelector("video").paused);
+    const panels = await comic.locator(".comic-panel").evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { x, y, right, bottom } = node.getBoundingClientRect();
+        return {
+          x,
+          y,
+          right,
+          bottom,
+          fits:
+            node.scrollWidth <= node.clientWidth &&
+            node.scrollHeight <= node.clientHeight,
+        };
+      }),
+    );
+    assert.equal(panels.length, 4);
+    assert.equal(panels[0].y, panels[1].y);
+    assert.equal(panels[0].x, panels[2].x);
+    assert.ok(panels[1].x > panels[0].x && panels[2].y > panels[0].y);
+    assert.ok(
+      panels.every(
+        (p) =>
+          p.fits &&
+          p.x >= 0 &&
+          p.y >= 0 &&
+          p.right <= width &&
+          p.bottom <= height,
+      ),
+    );
+    assert.equal(
+      await comic
+        .locator(".comic-panel b")
+        .first()
+        .evaluate((el) => getComputedStyle(el).color),
+      "rgb(36, 21, 43)",
+    );
+    await page.screenshot({ path: ".data/comic-" + width + ".png" });
+    await comic.getByRole("button", { name: "Nakakatawa", exact: true }).tap();
+    await comic
+      .getByRole("button", { name: "Nakakatawa", exact: true, pressed: true })
+      .waitFor();
+    if (width === 390) {
+      await page.evaluate(() =>
+        Object.defineProperty(navigator, "share", {
+          value: async ({ url }) => {
+            window.shared = url;
+          },
+        }),
+      );
+      const shared = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/feed") &&
+          r.request().postDataJSON()?.type === "share",
+      );
+      await comic.getByRole("button", { name: "Share" }).tap();
+      assert.ok((await shared).ok());
+      assert.equal(
+        await page.evaluate(() => window.shared),
+        base + "/#comic-baon",
+      );
+    }
+    const measured = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/feed") &&
+        r.request().method() === "POST" &&
+        r.request().postDataJSON().type === "dwell" &&
+        r.request().postDataJSON().id === "comic-baon",
+    );
+    await page
+      .locator("main")
+      .evaluate((el) => (el.scrollTop = 2 * el.clientHeight));
+    assert.ok((await measured).ok());
     await page.waitForFunction(
       () =>
         document.querySelectorAll("video")[0].paused &&
@@ -95,11 +171,29 @@ try {
       );
     }
     await page.reload();
+    await comic
+      .getByRole("button", { name: "Nakakatawa", exact: true, pressed: true })
+      .waitFor();
     await page
       .getByRole("article", { name: title })
       .getByRole("button", { name: "Nakakatawa", exact: true, pressed: true })
       .waitFor();
     if (width === 390) {
+      const sharedPage = await browser.newPage({ viewport: { width, height } });
+      await sharedPage.goto(base + "/#comic-baon");
+      await sharedPage.waitForFunction(
+        () => {
+          const feed = document.querySelector("main");
+          return (
+            feed &&
+            feed.scrollTop === feed.clientHeight &&
+            document.querySelector("article.comic")
+          );
+        },
+        null,
+        { timeout: 6500 },
+      );
+      await sharedPage.close();
       const hq = await browser.newPage();
       hq.setDefaultTimeout(12000);
       await hq.setViewportSize({ width: 1280, height: 800 });

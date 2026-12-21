@@ -55,10 +55,31 @@ export const report = publicClip.extend({
   comments: z.array(z.object({ message: z.string(), created: z.number() })),
 });
 export type Report = z.infer<typeof report>;
+export const comicId = "comic-baon";
+export const pilotId = z.union([id, z.literal(comicId)]);
 export const event = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("dwell"),
+      id: pilotId,
+      tab: tabs,
+      exposure: z.uuid(),
+      milliseconds: z.number().int().positive().max(3600000),
+      reason: z.enum(["skip", "hidden", "exit", "tab"]),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(["share", "copy"]),
+      id: pilotId,
+      tab: tabs,
+      exposure: z.uuid(),
+    })
+    .strict(),
   z.object({
     type: z.literal("vote"),
-    id,
+    tab: tabs.optional(),
+    id: pilotId,
     value: z.union([verdict, reaction]).nullable(),
   }),
   z.object({

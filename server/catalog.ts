@@ -4,6 +4,7 @@ import { database } from "./database.ts";
 import { existsSync } from "node:fs";
 import {
   event,
+  comicId,
   publicClip,
   report,
   review,
@@ -20,6 +21,9 @@ export async function catalog(path?: string) {
  CREATE INDEX IF NOT EXISTS comments_time ON comments(clip,created DESC);
  CREATE TABLE IF NOT EXISTS plays(exposure TEXT PRIMARY KEY,clip TEXT,guest TEXT,tab TEXT,watched INTEGER,position INTEGER,loops INTEGER,reason TEXT,created INTEGER);
  CREATE INDEX IF NOT EXISTS plays_time ON plays(clip,created);
+ CREATE TABLE IF NOT EXISTS comic_window(started INTEGER PRIMARY KEY);
+ INSERT INTO comic_window SELECT unixepoch()*1000 WHERE NOT EXISTS(SELECT 1 FROM comic_window);
+ CREATE TABLE IF NOT EXISTS comic_pilot(exposure TEXT PRIMARY KEY,clip TEXT,guest TEXT,tab TEXT,kind TEXT,milliseconds INTEGER,reason TEXT,created INTEGER);
  `);
   const seed = db.prepare(
     "INSERT INTO slopskits.clips(id,title,category,niche,tags,setup,payoff,published) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
@@ -195,8 +199,30 @@ export async function catalog(path?: string) {
     async record(input: unknown, viewer: string) {
       const guest = z.uuid().parse(viewer);
       const e = event.parse(input);
-      if (!(await exists.get(e.id))?.published) throw Error("Unavailable");
+      if (e.id === comicId) {
+        if (e.type === "vote" && (e.value === "hot" || e.value === "not"))
+          throw Error("Unavailable");
+      } else if (!(await exists.get(e.id))?.published)
+        throw Error("Unavailable");
       const now = Date.now();
+      if (e.type === "dwell" || e.type === "share" || e.type === "copy") {
+        await db
+          .prepare(
+            "INSERT INTO slopskits.comic_pilot(exposure,clip,guest,tab,kind,milliseconds,reason,created) SELECT ?,?,?,?,?,?,?,? FROM slopskits.comic_window WHERE ? < started+172800000 ON CONFLICT DO NOTHING",
+          )
+          .run(
+            e.exposure,
+            e.id,
+            guest,
+            e.tab,
+            e.type,
+            e.type === "dwell" ? e.milliseconds : null,
+            e.type === "dwell" ? e.reason : null,
+            now,
+            now,
+          );
+        return;
+      }
       if (e.type === "vote") {
         if (!e.value)
           await db
@@ -208,11 +234,17 @@ export async function catalog(path?: string) {
               "INSERT INTO slopskits.votes VALUES(?,?,?,?) ON CONFLICT(clip,guest) DO UPDATE SET value=excluded.value,created=excluded.created",
             )
             .run(e.id, guest, e.value, now);
+        if (e.tab)
+          await db
+            .prepare(
+              "INSERT INTO slopskits.comic_pilot(exposure,clip,guest,tab,kind,reason,created) SELECT ?,?,?,?,'reaction',?,? FROM slopskits.comic_window WHERE ? < started+172800000",
+            )
+            .run(crypto.randomUUID(), e.id, guest, e.tab, e.value, now, now);
       } else if (e.type === "comment")
         await db
           .prepare("INSERT INTO slopskits.comments VALUES(?,?,?)")
           .run(e.id, e.message, now);
-      else
+      else if (e.type === "view")
         await db
           .prepare(
             "INSERT INTO slopskits.plays VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",

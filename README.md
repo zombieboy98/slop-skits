@@ -99,3 +99,20 @@ Pip sees eligible pending IDs, owners, priorities and titles during founder inte
 A digital clock hangs on Pip’s back wall for everyone. The server checks the signed-in Codex account's five-hour window once a minute while Studio is open. The dial advances from 9 AM at 0% used through 1 PM at 50% to 5 PM at 100%. Only the time is sent to viewers. A missing reading displays --:--. This display does not gate worker pickup.
 
 Studio tokens count reported input (including cached input once) plus output from completed Codex turns since metering was enabled, grouped by Manila date. The account allowance also reflects activity outside Studio. The two measurements are independent.
+
+### Four-panel comic pilot
+
+When at least two videos are available, the feed puts “Baon reveal” second in each ranking. Open `/#comic-baon` to go directly to it. The pilot is a static feed card, separate from daily production, playback, video completion and ranking. Its neighbors are the first two ranked videos when the feed opens. A shared device or cleared browser storage can affect unique viewer counts.
+
+The private Supabase view `slopskits.comic_pilot_results` reports one row per clip for the first 48 hours from migration. Compare the comic with its video neighbors using the query below. Wait until `review_at` before drawing conclusions. An early skip means swiping away before two seconds. Dwell counts visible time with at least 65% of the card onscreen, excluding background and dialog time. Shares are successful native share requests, not confirmed deliveries. Clipboard copies are separate. The comic stays available after measurement ends.
+
+```sql
+SELECT format, review_at, sum(views) AS exposures,
+       sum(early_skips) / nullif(sum(views),0) AS early_skip_rate,
+       sum(average_dwell_ms * views) / nullif(sum(views),0) AS dwell_ms,
+       sum(laughs) / nullif(sum(viewers),0) AS laughs_per_clip_viewer,
+       sum(shares) / nullif(sum(views),0) AS shares_per_exposure,
+       sum(link_copies) AS copies
+FROM slopskits.comic_pilot_results
+GROUP BY format, review_at;
+```

@@ -10,6 +10,7 @@ import {
 import { createRoot } from "react-dom/client";
 import {
   ListVideo,
+  BookOpen,
   Building2,
   ArrowUp,
   ArrowDown,
@@ -27,6 +28,7 @@ import {
 import "@fontsource-variable/space-grotesk";
 import {
   reactions,
+  comicId,
   publicClip,
   rank,
   type Tab,
@@ -34,6 +36,8 @@ import {
 } from "../../../packages/core/src/catalog.ts";
 import { guest, send } from "./clips";
 import { observe } from "./watch";
+import { Comic } from "./Comic";
+import { insertPilot, trackDwell, type FeedItem } from "./pilot";
 import "./style.css";
 const filters = [
   { name: "Hot", Icon: Flame },
@@ -50,13 +54,16 @@ function Skit({
   sound,
 }: {
   browsing: boolean;
-  clip: Clip;
+  clip: FeedItem;
   index: number;
   tab: Tab;
   focus: (i: number) => void;
   muted: boolean;
   sound: () => void;
 }) {
+  const comic = !("duration" in clip);
+  const card = useRef<HTMLElement>(null);
+  const dwell = useRef<ReturnType<typeof trackDwell> | null>(null);
   const media = useRef<HTMLVideoElement>(null);
   const control = useRef<ReturnType<typeof observe> | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -74,14 +81,53 @@ function Skit({
     return () => watcher.dispose();
   }, [clip.id, tab]);
   useEffect(() => {
+    if (!card.current || index > 2) return;
+    const tracker = trackDwell(card.current, clip.id, tab, () => {
+      if (comic) select();
+    });
+    dwell.current = tracker;
+    return () => {
+      tracker.dispose();
+      dwell.current = null;
+    };
+  }, [clip.id, tab, index, comic]);
+  useEffect(() => {
     control.current?.feedback(browsing);
-  }, [browsing]);
+    dwell.current?.feedback(browsing);
+  }, [browsing, index]);
+  async function share() {
+    const url = new URL(location.href);
+    url.hash = clip.id;
+    try {
+      const native = typeof navigator.share === "function";
+      if (native) {
+        await navigator.share({ title: clip.title, url: url.href });
+      } else {
+        await navigator.clipboard.writeText(url.href);
+        set("Link copied");
+      }
+      void send({
+        type: native ? "share" : "copy",
+        id: clip.id,
+        tab,
+        exposure: crypto.randomUUID(),
+      }).catch(() => {});
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError"))
+        set("Share unavailable");
+    }
+  }
   async function rate(value: (typeof reactions)[number]["id"]) {
     const next = value === vote ? null : value;
     busy(true);
     set("");
     try {
-      await send({ type: "vote", id: clip.id, value: next });
+      await send({
+        type: "vote",
+        id: clip.id,
+        value: next,
+        ...(index <= 2 && { tab }),
+      });
       choose(next);
       guest.vote(clip.id, next ?? "");
     } catch {
@@ -105,35 +151,41 @@ function Skit({
   }
   return (
     <article
-      className={clip.id.startsWith("reel-") ? "baked" : ""}
+      ref={card}
+      id={clip.id}
+      className={comic ? "comic" : clip.id.startsWith("reel-") ? "baked" : ""}
       aria-label={clip.title}
     >
-      <button
-        className="screen"
-        aria-label={paused ? "Play" : "Pause"}
-        onClick={() => control.current?.toggle()}
-      >
-        <video
-          muted={muted}
-          playsInline
-          preload="none"
-          src={"/api/media/" + clip.id + ".mp4"}
-          ref={media}
-          onError={() => set("Video unavailable")}
-          onPlay={() => pause(false)}
-          onPause={() => pause(true)}
-          onTimeUpdate={(e) => {
-            const v = e.currentTarget;
-            reveal(v.currentTime >= clip.duration / 2);
-            v.parentElement?.style.setProperty(
-              "--time",
-              String(v.currentTime / clip.duration),
-            );
-          }}
-        />
-        <strong>{ending ? clip.payoff : clip.setup}</strong>
-        {paused && <Play className="play" size={58} fill="white" />}
-      </button>
+      {comic ? (
+        <Comic />
+      ) : (
+        <button
+          className="screen"
+          aria-label={paused ? "Play" : "Pause"}
+          onClick={() => control.current?.toggle()}
+        >
+          <video
+            muted={muted}
+            playsInline
+            preload="none"
+            src={"/api/media/" + clip.id + ".mp4"}
+            ref={media}
+            onError={() => set("Video unavailable")}
+            onPlay={() => pause(false)}
+            onPause={() => pause(true)}
+            onTimeUpdate={(e) => {
+              const v = e.currentTarget;
+              reveal(v.currentTime >= clip.duration / 2);
+              v.parentElement?.style.setProperty(
+                "--time",
+                String(v.currentTime / clip.duration),
+              );
+            }}
+          />
+          <strong>{ending ? clip.payoff : clip.setup}</strong>
+          {paused && <Play className="play" size={58} fill="white" />}
+        </button>
+      )}
       {clip.id.startsWith("reel-") && (
         <button
           className="sound"
@@ -145,12 +197,16 @@ function Skit({
       )}
       <div className="info">
         <small>
-          AI SKIT <i /> {clip.duration}s
+          {comic ? (
+            "KOMIKS"
+          ) : (
+            <>
+              AI SKIT <i /> {clip.duration}s
+            </>
+          )}
         </small>
         <h2>{clip.title}</h2>
-        <span>
-          {clip.category} · {clip.niche}
-        </span>
+        <span>{comic ? clip.niche : clip.category + " · " + clip.niche}</span>
         <div className="votes">
           {reactions.map(({ id, emoji, label }) => (
             <button
@@ -165,25 +221,41 @@ function Skit({
               {label}
             </button>
           ))}
-          <button
-            className="reaction more"
-            aria-label="Feedback"
-            onClick={() => {
-              set("");
-              control.current?.feedback(true);
-              dialog.current?.showModal();
-            }}
-          >
-            <MessageCircle />
-            Feedback
-          </button>
+          {index <= 2 && (
+            <button
+              className="reaction more"
+              aria-label="Share"
+              onClick={() => void share()}
+            >
+              <Send />
+              Share
+            </button>
+          )}
+          {!comic && (
+            <button
+              className="reaction more"
+              aria-label="Feedback"
+              onClick={() => {
+                set("");
+                control.current?.feedback(true);
+                dwell.current?.feedback(true);
+                dialog.current?.showModal();
+              }}
+            >
+              <MessageCircle />
+              Feedback
+            </button>
+          )}
         </div>
         {status && <output>{status}</output>}
       </div>
       <dialog
         ref={dialog}
         aria-label="Private feedback"
-        onClose={() => control.current?.feedback(false)}
+        onClose={() => {
+          control.current?.feedback(false);
+          dwell.current?.feedback(false);
+        }}
       >
         <button
           className="close"
@@ -223,7 +295,7 @@ function Playlist({
   current,
   jump,
 }: {
-  clips: Clip[];
+  clips: FeedItem[];
   current: number;
   jump: (i: number) => void;
 }) {
@@ -236,7 +308,7 @@ function Playlist({
           onClick={() => jump(i)}
         >
           <div className="placeholder">
-            <Play />
+            {clip.id === comicId ? <BookOpen /> : <Play />}
           </div>
           <div>
             <small>
@@ -260,12 +332,13 @@ function Feed() {
   const menu = useRef<HTMLDialogElement>(null);
   const [browsing, browse] = useState(false);
   const [tab, change] = useState<Tab>("Hot");
-  const [clips, load] = useState<Clip[]>();
+  const [clips, load] = useState<FeedItem[]>();
   const [error, fail] = useState(false);
   const [current, focus] = useState(0);
   const [muted, mute] = useState(true);
   const [version, bump] = useState(0);
   const list = useRef<HTMLElement>(null);
+  const initialLink = useRef(location.hash.slice(1));
   const reposition = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (reposition.current !== null && list.current) {
@@ -282,17 +355,24 @@ function Feed() {
     const remaining = new Map(ranked.map((c) => [c.id, c]));
     const prefix: Clip[] = [];
     for (const old of clips?.slice(0, current + 1) ?? []) {
+      if (old.id === comicId) continue;
       const fresh = remaining.get(old.id);
       if (fresh) {
         prefix.push(fresh);
         remaining.delete(old.id);
       }
     }
-    const next = [...prefix, ...remaining.values()];
+    const next = insertPilot([...prefix, ...remaining.values()]);
     const selected = clips?.[current];
     const index = selected ? next.findIndex((c) => c.id === selected.id) : 0;
+    const linked = next.findIndex((item) => item.id === initialLink.current);
+    initialLink.current = "";
     const target =
-      index < 0 ? Math.max(0, Math.min(prefix.length, next.length - 1)) : index;
+      linked >= 0
+        ? linked
+        : index < 0
+          ? Math.max(0, Math.min(prefix.length, next.length - 1))
+          : index;
     if (target !== current) {
       reposition.current = target;
       focus(target);
