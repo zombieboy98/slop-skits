@@ -75,7 +75,7 @@ try {
     const first = page.locator("article").first();
     const title = await first.locator(".info h2").innerText();
     const hot = first.getByRole("button", { name: "Nakakatawa", exact: true });
-    await hot.locator("span").waitFor();
+    await hot.locator("span[aria-hidden=true]").waitFor();
     await hot.tap();
     await page.waitForFunction(
       () =>
