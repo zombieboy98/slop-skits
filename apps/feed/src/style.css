@@ -73,8 +73,7 @@ nav button,
 .votes button,
 .arrows button,
 .submit,
-.close,
-.sound {
+.close {
   padding: 0 18px;
   border-radius: 100px;
   color: #ccc9d4;
@@ -113,60 +112,10 @@ article {
   overflow: hidden;
   background: #171630;
 }
-.screen,
-video,
-.screen:before {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-video {
-  object-fit: contain;
-  z-index: -2;
-}
-.screen:before {
-  content: "";
-  background: linear-gradient(
-    #08091f40,
-    transparent 30%,
-    transparent 52%,
-    #080818e8 94%
-  );
-  z-index: -1;
-}
-.screen:after {
-  content: "";
-  position: absolute;
-  bottom: env(safe-area-inset-bottom);
-  height: 4px;
-  background: #ceff49;
-  left: 0;
-  width: 100%;
-  transform: scaleX(var(--time, 0));
-  transform-origin: left;
-}
-strong {
-  position: absolute;
-  top: 10%;
-  padding: 0 6%;
-  font-size: clamp(18px, min(7.4vw, 3.4dvh), 36px);
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.12;
-  text-shadow: 0 2px 6px #100d2c;
-}
-.play,
-.sound,
 .close {
   border-radius: 50%;
   background: #0e0c21a8;
   padding: 12px;
-}
-.sound {
-  position: absolute;
-  top: 5%;
-  right: 4%;
 }
 .info {
   position: absolute;
@@ -348,12 +297,7 @@ h3 {
     width: min(100%, 65dvh);
     border-radius: 0;
   }
-  strong {
-    top: calc(env(safe-area-inset-top) + 78px);
-  }
-  .sound {
-    top: 42%;
-  }
+
   .votes button {
     padding: 0 8px;
     font-size: 13px;
@@ -406,9 +350,7 @@ h3 {
   main {
     width: 56.25dvh;
   }
-  strong {
-    top: 6%;
-  }
+
   .votes {
     gap: 2px;
   }
@@ -437,10 +379,6 @@ h3 {
   }
 }
 @media (max-width: 720px) and (orientation: portrait) {
-  .baked video {
-    top: calc(68px + env(safe-area-inset-top));
-    height: calc(100% - 68px - env(safe-area-inset-top));
-  }
   nav {
     gap: 1px;
   }
@@ -562,26 +500,25 @@ h3 {
   overflow: hidden;
   border-radius: 8px;
 }
-.comic-panel [role="img"] {
+.artwork {
+  position: relative;
   flex: 1;
   min-height: 0;
-  background: url("./baon.webp") 0 0 / 200% 200%;
+  overflow: hidden;
 }
-.comic-panel:nth-child(2) [role="img"] {
-  background-position: 100% 0;
-}
-.comic-panel:nth-child(3) [role="img"] {
-  background-position: 0 100%;
-}
-.comic-panel:last-child [role="img"] {
-  background-position: 100% 100%;
+.artwork img {
+  position: absolute;
+  width: 200%;
+  height: 200%;
+  max-width: none;
 }
 .comic-panel:last-child {
   background-color: #ffcc54;
 }
 .comic-panel b {
   color: inherit;
-  padding: 0.5em 0.1em;
+  padding: 0.42em 0.16em;
+  overflow-wrap: anywhere;
   font-size: clamp(12px, 4.55cqw, 21px);
   line-height: 1.15;
   letter-spacing: -0.04em;
@@ -613,7 +550,7 @@ h3 {
   background: #ceff49;
   color: #15151e;
 }
-.votes .reaction span {
+.votes .reaction span[aria-hidden] {
   font-size: 21px;
   line-height: 1.15;
 }
@@ -630,7 +567,7 @@ h3 {
   }
 }
 @media (max-height: 640px) {
-  .votes .reaction span,
+  .votes .reaction span[aria-hidden],
   .votes .reaction svg {
     display: block;
   }
@@ -643,5 +580,22 @@ h3 {
     font-size: 0;
     min-height: 44px;
     gap: 0;
+  }
+}
+@media (max-width: 390px) {
+  .votes .reaction-label {
+    font-size: 0;
+  }
+  .votes .reaction-label::after {
+    font-size: 10px;
+  }
+  .votes .reaction:nth-child(1) .reaction-label::after {
+    content: "Funny";
+  }
+  .votes .reaction:nth-child(2) .reaction-label::after {
+    content: "Flat";
+  }
+  .votes .reaction:nth-child(3) .reaction-label::after {
+    content: "Huh?";
   }
 }

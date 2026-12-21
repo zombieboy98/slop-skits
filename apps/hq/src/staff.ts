@@ -9,11 +9,11 @@ export const staff = [
   },
   {
     name: "Reel",
-    role: "Video producer",
+    role: "Comic artist",
     color: "#ef8cba",
     x: 0,
     detail:
-      "Writes original dialogue and directs local voices, shots and sound effects for each joke.",
+      "Writes and illustrates four-panel comics, then publishes them to the feed.",
   },
   {
     name: "Byte",

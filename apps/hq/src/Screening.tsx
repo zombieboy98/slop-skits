@@ -1,5 +1,6 @@
+import baonArt from "../../../packages/core/src/baon.webp";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Clapperboard, X, ArrowUpRight } from "lucide-react";
+import { ArrowLeft, BookOpen, X, ArrowUpRight } from "lucide-react";
 import {
   report,
   type Report,
@@ -10,13 +11,12 @@ function stats(r: Report) {
   const pct = (n: number) =>
     r.views ? Math.round((100 * n) / r.views) + "%" : "—";
   return [
-    ["Plays", r.views],
+    ["Reads", r.views],
     ["Viewers", r.viewers],
-    ["Avg watch", r.views ? (r.average / 1000).toFixed(1) + "s" : "—"],
-    ["Finished", pct(r.completion)],
+    ["Avg read", r.views ? (r.average / 1000).toFixed(1) + "s" : "—"],
+    ["Shares", r.shares],
     ["Skip < 2s", pct(r.early)],
-    ["Avg skip", r.skipAt === null ? "—" : (r.skipAt / 1000).toFixed(1) + "s"],
-    ["Reached payoff", pct(r.reach)],
+    ["Link copies", r.copies],
     ["😂 Laughs", r.laughs],
     ["😐 Flat", r.flat],
     ["🤔 Unclear", r.unclear],
@@ -27,16 +27,16 @@ function stats(r: Report) {
   ];
 }
 function Inspector({
-  video: r,
+  comic: r,
   refresh,
   discuss,
 }: {
-  video: Report;
+  comic: Report;
   refresh: () => void;
   discuss: (msg: string) => void;
 }) {
   const [status, set] = useState("");
-  const [end, reveal] = useState(false);
+
   const [form, update] = useState<Review>({
     id: r.id,
     title: r.title,
@@ -57,7 +57,7 @@ function Inspector({
       });
       if (!result.ok) throw Error();
       update({ ...form, visible });
-      set(visible ? "Saved · On local feed" : "Saved · Private");
+      set(visible ? "Saved · On feed" : "Saved · Private");
       refresh();
     } catch {
       set("Could not save. Check the title, category and niche.");
@@ -66,26 +66,21 @@ function Inspector({
   return (
     <>
       <div className="review-top">
-        <div className="preview">
-          <video
-            playsInline
-            controls
-            src={"/api/media/" + r.id + ".mp4"}
-            onTimeUpdate={(e) =>
-              reveal(e.currentTarget.currentTime >= r.payoffAt)
-            }
-          />
-          <strong>{end ? r.payoff : r.setup}</strong>
+        <div className="comic-preview">
+          <img style={{ width: "100%" }} src={r.art ?? baonArt} alt={r.title} />
+          {r.panels.map((p, i) => (
+            <p key={i}>
+              {i + 1}. {p.line}
+            </p>
+          ))}
         </div>
         <div className="fields">
-          <small>
-            {r.visible ? "ON FEED" : "PRIVATE DRAFT"} · {r.duration}s
-          </small>
+          <small>{r.visible ? "ON FEED" : "PRIVATE DRAFT"} · 4 panels</small>
           {(["title", "category", "niche", "tags"] as const).map((key) => (
             <label key={key}>
               {key}
               <input
-                maxLength={key === "tags" ? 250 : 80}
+                maxLength={key === "tags" ? 250 : key === "niche" ? 50 : 60}
                 value={form[key]}
                 onChange={(e) => update({ ...form, [key]: e.target.value })}
               />
@@ -126,7 +121,7 @@ function Inspector({
           disabled={status === "Saving…"}
           onClick={() => void save(!form.visible)}
         >
-          {form.visible ? "Hide from feed" : "Approve for local feed"}
+          {form.visible ? "Hide from feed" : "Approve for feed"}
         </button>
       </div>
       <p role="status">{status}</p>
@@ -140,8 +135,7 @@ function Inspector({
         ))}
       </div>
       <p>
-        Payoff at {r.payoffAt}s · {r.recent} viewers watched 2s or more in 24h.
-        Founder votes excluded.
+        {r.recent} readers stayed 2s or more in 24h. Founder votes excluded.
       </p>
       <button
         onClick={() =>
@@ -208,12 +202,12 @@ export function Screening({
   }, [version]);
   const selected = rows?.find((r) => r.id === id);
   return (
-    <aside className="screening" aria-label="Screening room">
+    <aside className="screening" aria-label="Comic library">
       <button aria-label="Close" onClick={close}>
         <X />
       </button>
       <small>STUDIO / {selected ? "REVIEW" : "LIBRARY"}</small>
-      <h2>Screening room</h2>
+      <h2>Comic library</h2>
       {error && <p>Refresh failed. Retrying…</p>}
       {selected ? (
         <>
@@ -223,7 +217,7 @@ export function Screening({
           </button>
           <Inspector
             key={id}
-            video={selected}
+            comic={selected}
             refresh={() => bump((n) => n + 1)}
             discuss={discuss}
           />
@@ -231,11 +225,11 @@ export function Screening({
       ) : (
         <>
           <p>
-            Reel publishes videos automatically. Compare audience response here.
+            Reel publishes comics automatically. Compare audience response here.
           </p>
           <input
             className="filter"
-            aria-label="Filter videos"
+            aria-label="Filter comics"
             placeholder="Search title, category, niche or tag"
             value={filter}
             onChange={(e) => filterBy(e.target.value)}
@@ -249,20 +243,20 @@ export function Screening({
                     field.toLowerCase().includes(filter.trim().toLowerCase()),
                   ),
               );
-              const plays = group.reduce((n, r) => n + r.views, 0);
-              const finishes = group.reduce((n, r) => n + r.completion, 0);
+              const reads = group.reduce((n, r) => n + r.views, 0);
+              const shares = group.reduce((n, r) => n + r.shares, 0);
               const avg =
-                group.reduce((n, r) => n + r.average * r.views, 0) / plays;
+                group.reduce((n, r) => n + r.average * r.views, 0) / reads;
               return (
                 <div key={String(visible)}>
                   <h3>
                     {visible ? "On the feed" : "Private drafts"} ·{" "}
                     {group.length}
                   </h3>
-                  {plays > 0 && (
+                  {reads > 0 && (
                     <p>
-                      {plays} plays · {(avg / 1000).toFixed(1)}s average ·{" "}
-                      {Math.round((finishes / plays) * 100)}% finished
+                      {reads} reads · {(avg / 1000).toFixed(1)}s average ·{" "}
+                      {shares} shares
                     </p>
                   )}
                   {!group.length && <p>Nothing here yet.</p>}
@@ -272,15 +266,15 @@ export function Screening({
                       key={r.id}
                       onClick={() => select(r.id)}
                     >
-                      <Clapperboard size={23} />
+                      <BookOpen size={23} />
                       <div>
                         <small>
                           {r.category} / {r.niche}
                         </small>
                         <strong>{r.title}</strong>
                         <span>
-                          {r.views} plays · {r.hot} hot · {r.negative} not ·{" "}
-                          {r.comments.length} notes
+                          {r.views} reads · {r.laughs} laughs · {r.shares}{" "}
+                          shares · {r.comments.length} notes
                         </span>
                       </div>
                     </button>

@@ -9,7 +9,7 @@ export function nextNight(now = Date.now()) {
     local.getUTCFullYear(),
     local.getUTCMonth(),
     local.getUTCDate(),
-    13,
+    11,
   );
   return tonight > now ? tonight : tonight + 86400000;
 }

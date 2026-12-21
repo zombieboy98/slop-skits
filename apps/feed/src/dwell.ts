@@ -1,24 +1,5 @@
-import {
-  comicId,
-  type Clip,
-  type Tab,
-} from "../../../packages/core/src/catalog.ts";
+import type { Tab } from "../../../packages/core/src/catalog.ts";
 import { send } from "./clips";
-
-const pilot = {
-  id: comicId,
-  title: "Baon reveal",
-  niche: "Komiks · Lunch break",
-} as const;
-export type FeedItem = Clip | typeof pilot;
-
-export function insertPilot(videos: Clip[]): FeedItem[] {
-  if (videos.length < 2) return videos;
-  const result: FeedItem[] = [...videos];
-  result.splice(1, 0, pilot);
-  return result;
-}
-
 export function trackDwell(
   element: HTMLElement,
   id: string,

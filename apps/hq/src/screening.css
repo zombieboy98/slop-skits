@@ -34,29 +34,13 @@
   flex-wrap: nowrap;
   gap: 20px;
 }
-.screening .preview {
-  width: 42%;
-  position: relative;
+.comic-preview {
+  width: 44%;
   flex: none;
+  overflow-wrap: anywhere;
 }
-.screening video {
-  width: 100%;
-  border-radius: 12px;
-  display: block;
-  aspect-ratio: 9/16;
-  background: black;
-}
-.preview strong {
-  position: absolute;
-  top: 12%;
-  left: 5%;
-  width: 90%;
-  display: block;
-  text-align: center;
-  font-size: 14px;
-  letter-spacing: 0;
-  text-shadow: 0 1px 5px black;
-  pointer-events: none;
+.comic-preview img {
+  border-radius: 10px;
 }
 .fields {
   flex: 1;

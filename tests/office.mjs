@@ -11,7 +11,7 @@ const fixture = await openInbox(db);
 const id = await fixture.work.queue("Byte", "Build the mobile feed");
 await fixture.work.start(id);
 await fixture.work.queue("Byte", "Check layout");
-await fixture.work.queue("Reel", "Animate the next skit");
+await fixture.work.queue("Reel", "Draw the next comic");
 await fixture.work.queue("Byte", "Analyze viewing patterns");
 await fixture.work.queue("Byte", "Deploy the public feed");
 const server = spawn(process.execPath, ["server/main.ts"], {

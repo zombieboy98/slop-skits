@@ -84,7 +84,7 @@ export async function checkR2(
       status: "pass",
       detail: "Upload and signed download verified",
     });
-    stage = "Public byte-range playback";
+    stage = "Public byte-range artwork";
     const target = assetUrl(key, c.R2_PUBLIC_URL);
     if (!target) throw Error();
     const res = await request(target, {
@@ -96,7 +96,7 @@ export async function checkR2(
       throw Error();
     const dev = new URL(c.R2_PUBLIC_URL).hostname.endsWith(".r2.dev");
     rows.push({
-      name: "Public playback",
+      name: "Public artwork",
       status: dev ? "warn" : "pass",
       detail: dev
         ? "Range requests work on r2.dev. Connect a custom domain for production."
@@ -104,7 +104,7 @@ export async function checkR2(
     });
   } catch {
     rows.push({
-      name: rows.length ? "Public playback" : name,
+      name: rows.length ? "Public artwork" : name,
       status: "fail",
       detail: stage + " failed. Check bucket permissions and public URL.",
     });

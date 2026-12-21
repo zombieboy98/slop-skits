@@ -19,27 +19,8 @@ const tables = [
   "job_rules",
   "studio_tokens",
   "directions",
-  "clips",
-  "draft_media",
-  "video_assets",
-  "votes",
-  "comments",
-  "plays",
-  "sounds",
-  "soundtrack",
-  "extra_sounds",
-  "production",
-  "production_scripts",
-  "studio_decisions",
-  "single_releases",
 ];
-const generated = new Set([
-  "requests",
-  "work",
-  "sounds",
-  "directions",
-  "studio_decisions",
-]);
+const generated = new Set(["requests", "work", "directions"]);
 const simulation = Error("Rollback rehearsal");
 async function transfer(db: Store, source: DatabaseSync) {
   const marker = await db
@@ -108,23 +89,27 @@ async function migrate(rehearse: boolean) {
           )?.existing
         )
           throw Error("Schema already exists");
-        await db.exec(
-          readFileSync("supabase/migrations/20261220090000_studio.sql", "utf8"),
-        );
+        for (const migration of [
+          "20261220090000_studio",
+          "20261221090000_comic_pilot",
+          "20261221100000_comic_production",
+        ]) {
+          await db.exec(
+            readFileSync("supabase/migrations/" + migration + ".sql", "utf8"),
+          );
+        }
       }
       const count = await transfer(db, source);
       const studio = await openInbox();
       const floor = await production(undefined);
       const feed = await catalog();
-      const tracks = await floor.audio.list();
-      for (const a of tracks) if (a.seconds > 0) await floor.audio.read(a.id);
       console.log({
         records: count,
         tasks: (await studio.work.list()).length,
         inbox: (await studio.list()).length,
         directions: (await floor.history()).length,
-        sounds: tracks.length,
-        clips: (await feed.reports()).length,
+
+        comics: (await feed.reports()).length,
         public: (await feed.feed()).length,
         views: (await floor.audienceImpact()).current.views,
       });

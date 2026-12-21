@@ -1,4 +1,3 @@
-import { fixtureVideo } from "./fixture-video.mjs";
 import { catalog } from "../server/catalog.ts";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -11,16 +10,14 @@ import productionApi from "../api/production.mjs";
 import { openInbox } from "../server/store.ts";
 import studio from "../api/studio.mjs";
 import feed from "../api/feed.mjs";
-import media from "../api/media/[file].mjs";
+
 import { database } from "../server/database.ts";
 import { production } from "../server/production.ts";
 const dir = mkdtempSync(tmpdir() + "/hosted-");
 process.env.HQ_DB = dir + "/test.sqlite";
-const fixture = fixtureVideo(dir);
+
 process.env.R2_PUBLIC_URL = "https://media.example";
 const catalogDb = await catalog(process.env.HQ_DB);
-for (const id of ["deep", "orbit"])
-  await catalogDb.registerUpload(id, id + ".mp4");
 catalogDb.close();
 const floor = await production(process.env.HQ_DB);
 const worker = await openInbox(process.env.HQ_DB);
@@ -64,13 +61,12 @@ try {
       headers: await r.allHeaders(),
       body: r.postData(),
     });
-    const endpoint =
-      {
-        "/api/feed": feed,
-        "/api/session": session,
-        "/api/inbox": inbox,
-        "/api/production": productionApi,
-      }[url.pathname] ?? media;
+    const endpoint = {
+      "/api/feed": feed,
+      "/api/session": session,
+      "/api/inbox": inbox,
+      "/api/production": productionApi,
+    }[url.pathname];
     const response = await endpoint.fetch(request);
     if (
       !lostSave &&
@@ -81,13 +77,6 @@ try {
       lostSave = true;
       return route.fulfill({ status: 503 });
     }
-    if (url.pathname.startsWith("/api/media/") && response.status === 307) {
-      assert.equal(
-        response.headers.get("location"),
-        "https://media.example/" + url.pathname.split("/").at(-1),
-      );
-      return route.fulfill({ path: fixture, contentType: "video/mp4" });
-    }
     await route.fulfill({
       status: response.status,
       headers: Object.fromEntries(response.headers),
@@ -95,29 +84,24 @@ try {
     });
   });
   await page.goto(base);
-  await page.waitForFunction(
-    () => document.querySelector("video")?.currentTime > 0,
-  );
+  await page.locator("article.comic").first().waitFor();
+  assert.equal(await page.locator("video").count(), 0);
   assert(calls.has("/api/feed"));
   const db = await database(process.env.HQ_DB);
-  const first = page.locator("video").first();
-  const id = await first.getAttribute("src");
-  await page.getByLabel("Pause", { exact: true }).click();
-  const time = await first.evaluate((v) => v.currentTime);
   await db
     .prepare(
-      "INSERT INTO slopskits.clips(id,title,category,niche,tags,published) VALUES(?,?,?,?,?,?)",
+      "INSERT INTO comics(id,title,niche,panels,published) SELECT ?,?,niche,panels,? FROM comics WHERE id='comic-baon'",
     )
-    .run("reel-99", "Just published", "Comedy", "Work", "", Date.now());
+    .run("comic-" + crypto.randomUUID(), "Just published", Date.now());
   db.close();
   await refresh();
   await page
     .getByRole("article", { name: "Just published" })
     .waitFor({ state: "attached" });
-  assert.equal(await first.getAttribute("src"), id);
-  assert(await first.evaluate((v) => v.paused));
-  assert.equal(await first.evaluate((v) => v.currentTime), time);
-  assert.equal((await floor.audienceImpact()).current.views, 0);
+  assert.equal(
+    await page.locator("article").first().getAttribute("id"),
+    "comic-baon",
+  );
   const vote = await feed.fetch(
     new Request(base + "/api/feed", {
       method: "POST",
@@ -125,7 +109,7 @@ try {
         "content-type": "application/json",
         "x-guest": crypto.randomUUID(),
       },
-      body: JSON.stringify({ type: "vote", id: "deep", value: "laugh" }),
+      body: JSON.stringify({ type: "vote", id: "comic-baon", value: "laugh" }),
     }),
   );
   assert.equal(vote.status, 204);

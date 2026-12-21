@@ -18,7 +18,6 @@ await build({
         production: "server/hosted/production.ts",
         feed: "server/hosted/feed.ts",
         studio: "server/hosted/studio.ts",
-        media: "server/hosted/media.ts",
       },
       output: {
         entryFileNames: "[name].mjs",

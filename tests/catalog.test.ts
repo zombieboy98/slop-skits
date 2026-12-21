@@ -2,97 +2,53 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { catalog } from "../server/catalog.ts";
 import { rank, review } from "../packages/core/src/catalog.ts";
-await test("one vote per guest, private reviews, publication and ranking", async () => {
-  const db = await catalog(":memory:");
-  const guest = crypto.randomUUID();
-  const vote = { type: "vote", id: "deep", value: "hot" };
-  await db.record(vote, guest);
-  await db.record(vote, guest);
-  assert.equal(rank(await db.feed(), "Hot")[0]?.id, "orbit");
-  assert.equal(rank(await db.feed(), "Fresh")[0]?.id, "orbit");
-  await db.record({ ...vote, value: "not" }, guest);
-  await db.record(
-    { type: "comment", id: "deep", message: "Shorten the setup" },
-    guest,
-  );
-  const deep = (await db.reports()).find((r) => r.id === "deep");
-  assert.ok(deep);
-  assert.equal(deep.hot, 0);
-  assert.equal(deep.negative, 1);
-  assert.equal(deep.comments[0]?.message, "Shorten the setup");
-  const privateData = {
-    ...review.strip().parse(deep),
-    note: "Private note",
-    rating: "hot",
-    visible: false,
-  };
-  await db.save(privateData);
-  assert.equal(await db.visible("deep"), false);
-  await assert.rejects(async () => await db.record(vote, guest));
-  assert.equal((await db.feed()).length, 1);
-  await db.save({ ...privateData, visible: true });
-  assert.ok(!JSON.stringify(await db.feed()).includes("Private note"));
-  assert.ok(!JSON.stringify(await db.feed()).includes("Shorten the setup"));
-  assert.equal((await db.reports()).find((r) => r.id === "deep")?.hot, 0);
-  db.close();
-});
-await test("views deduplicate by exposure, distinguish guests and count qualified trending reach", async () => {
-  const db = await catalog(":memory:");
-  const guest = crypto.randomUUID();
-  const exposure = crypto.randomUUID();
-  const view = {
-    type: "view",
-    exposure,
-    tab: "Fresh",
-    watched: 1200,
-    position: 1200,
-    loops: 0,
+await test("comic votes update in place, reading time deduplicates, and private notes stay private", async (t) => {
+  const store = await catalog(":memory:");
+  t.after(() => store.close());
+  const guest = crypto.randomUUID(),
+    id = "comic-baon";
+  const dwell = {
+    type: "dwell",
+    id,
+    exposure: crypto.randomUUID(),
+    milliseconds: 1200,
     reason: "skip",
-    id: "deep",
+    tab: "Hot",
   };
-  await db.record(view, guest);
-  await db.record(view, guest);
-  await db.record(
-    {
-      ...view,
-      watched: 9500,
-      loops: 1,
-      position: 1500,
-      exposure: crypto.randomUUID(),
-    },
+  await store.record(dwell, guest);
+  await store.record(dwell, guest);
+  await store.record({ type: "vote", id, value: "flat" }, guest);
+  await store.record({ type: "vote", id, value: "laugh" }, guest);
+  await store.record(
+    { type: "share", id, exposure: crypto.randomUUID(), tab: "Hot" },
     guest,
   );
-  const deep = (await db.reports()).find((r) => r.id === "deep");
-  assert.ok(deep);
-  assert.equal(deep.views, 2);
-  assert.equal(deep.viewers, 1);
-  assert.equal(deep.completion, 1);
-  assert.equal(deep.reach, 1);
-  assert.equal(deep.early, 1);
-  assert.equal(deep.skipAt, 1200);
-  assert.equal(rank(await db.feed(), "Trending")[0]?.id, "deep");
-  await assert.rejects(
-    async () => await db.record({ ...view, watched: -1 }, guest),
+  await store.record(
+    { type: "comment", id, message: "private feedback" },
+    guest,
   );
-  await assert.rejects(
-    async () =>
-      await db.record({ type: "comment", id: "deep", message: "  " }, guest),
+  const r = (await store.reports())[0];assert.ok(r);
+  assert.deepEqual(
+    [
+      r.views,
+      r.average,
+      r.early,
+      r.laughs,
+      r.flat,
+      r.shares,
+      r.comments.length,
+    ],
+    [1, 1200, 1, 1, 0, 1, 1],
   );
-  db.close();
-});
-await test("Hot uses laughs after five distinct viewers and ignores flat or unclear reactions", async () => {
-  const db = await catalog(":memory:");
-  const guests = Array.from({ length: 5 }, () => crypto.randomUUID());
-  for (const guest of guests)
-    await db.record({ type: "vote", id: "deep", value: "unclear" }, guest);
-  const rate = async (value: string | null) =>
-    await db.record({ type: "vote", id: "deep", value }, guests[0] ?? "");
-  assert.equal((await db.feed()).find((v) => v.id === "deep")?.unclear, 5);
-  await rate("flat");
-  assert.equal((await db.feed()).find((v) => v.id === "deep")?.flat, 1);
-  await rate("laugh");
-  assert.equal(rank(await db.feed(), "Hot")[0]?.id, "deep");
-  await rate(null);
-  assert.equal((await db.feed()).find((v) => v.id === "deep")?.laughs, 0);
-  db.close();
+  const edit = review.strip().parse(r);
+  await store.save({ ...edit, note: "Private", visible: false });
+  assert.deepEqual(await store.feed(), []);
+  await assert.rejects(store.record(dwell, guest));
+  await store.save({ ...edit, note: "Private", visible: true });
+  assert.doesNotMatch(JSON.stringify(await store.feed()), /Private|feedback/);
+  const popular = { ...r, exposed: 5, laughs: 4 };
+  const newer = { ...r, published: 100, recent: 2 };
+  assert.equal(rank([popular, newer], "Hot")[0], popular);
+  assert.equal(rank([popular, newer], "Fresh")[0], newer);
+  assert.equal(rank([popular, newer], "Trending")[0], newer);
 });

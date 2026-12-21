@@ -12,7 +12,15 @@ export async function structured<T>(
   prompt: string,
   response: z.ZodType<T>,
   scratch = dir,
-  { timeout = 180_000, binary = codexBinary() } = {},
+  {
+    timeout = 180_000,
+    binary = codexBinary(),
+    onThread,
+  }: {
+    timeout?: number;
+    binary?: string;
+    onThread?: (id: string) => void;
+  } = {},
 ) {
   const schema = join(scratch, "schema.json");
   writeFileSync(schema, JSON.stringify(z.toJSONSchema(response)));
@@ -44,6 +52,16 @@ export async function structured<T>(
     let failure = "Codex unavailable";
     createInterface({ input: child.stdout }).on("line", (line) => {
       record?.(line);
+      if (onThread && line.includes("thread.started")) {
+        try {
+          const event = z
+            .object({ type: z.literal("thread.started"), thread_id: z.uuid() })
+            .safeParse(JSON.parse(line));
+          if (event.success) onThread(event.data.thread_id);
+        } catch {
+          /* Non-JSON diagnostics are ignored. */
+        }
+      }
       // Only retain a stable category. A provider's message can contain input.
       if (
         /"type"\s*:\s*"(?:error|turn\.failed)"/.test(line) &&

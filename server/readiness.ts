@@ -1,7 +1,7 @@
 import { configuration } from "./assets.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import ffmpeg from "@ffmpeg-installer/ffmpeg";
+
 import { checkDatabase, checkR2, type Check } from "./probes.ts";
 import { codexBinary } from "./model.ts";
 
@@ -16,20 +16,15 @@ async function available(command: string, args: string[]) {
 }
 async function probe() {
   const env = configuration();
-  const [storage, database, renderer, login] = await Promise.all([
+  const [storage, database, login] = await Promise.all([
     checkR2(env),
     checkDatabase(env),
-    available(ffmpeg.path, ["-version"]),
+
     available(codexBinary(), ["login", "status"]),
   ]);
   const checks: Check[] = [
     ...storage,
     database,
-    {
-      name: "Reel renderer",
-      status: renderer ? "pass" : "fail",
-      detail: renderer ? "FFmpeg available" : "Check the FFmpeg installation",
-    },
     {
       name: "Agent login",
       status: login ? "pass" : "fail",
@@ -76,7 +71,7 @@ export function readiness() {
         name: "Publishing",
         status: "pass",
         detail:
-          "Automatic publication, R2 uploads and local feed scheduling enabled while HQ runs. Catalog and analytics use Supabase Postgres.",
+          "Comic publication, R2 uploads and local feed scheduling enabled while HQ runs. Catalog and analytics use Supabase Postgres.",
       },
     );
     return { checks, checkedAt: cached?.checkedAt ?? Date.now() };

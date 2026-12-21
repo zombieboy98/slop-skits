@@ -1,16 +1,18 @@
-const panels = [
-  ["Ma, anong baon ko?", "A schoolboy calls out in the kitchen."],
-  ["Nasa freezer, anak!", "His mother points to the freezer."],
-  ["Wow, ice cream!", "He hugs a purple ice cream tub."],
-  ["Tilapia flavor?!", "He lifts the lid and finds a whole fish staring back."],
-] as const;
-
-export function Comic() {
+import type { Clip } from "../../../packages/core/src/catalog.ts";
+import baon from "../../../packages/core/src/baon.webp";
+export function Comic({ clip }: { clip: Clip }) {
   return (
     <div className="comic-grid">
-      {panels.map(([line, description]) => (
-        <div className="comic-panel" key={line}>
-          <div role="img" aria-label={description} />
+      {clip.panels.map(({ line, description }, i) => (
+        <div className="comic-panel" key={i}>
+          <div className="artwork">
+            <img
+              loading="lazy"
+              src={clip.art ?? baon}
+              alt={description}
+              style={{ left: i % 2 ? "-100%" : 0, top: i > 1 ? "-100%" : 0 }}
+            />
+          </div>
           <b lang="fil">{line}</b>
         </div>
       ))}

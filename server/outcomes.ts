@@ -24,25 +24,15 @@ const causes = new Map([
   ],
   ["Model timeout", "The model request exceeded its time limit."],
   ["Codex unavailable", "The model request did not complete."],
-  ["Invalid cast", "The scene needs two distinct voices and both speakers."],
+  ["Artwork missing", "No generated artwork was found for this strip."],
   [
-    "Voice recording failed",
-    "The local speech engine could not record a take.",
+    "Invalid comic dimensions",
+    "The illustration was not a square four-panel sheet.",
   ],
-  [
-    "Voice transcription failed",
-    "The local transcription engine could not check the take.",
-  ],
-  ["Voice unavailable", "Local voice models need setup on the worker."],
-  [
-    "Voice check failed",
-    "A spoken line failed local quality checks after a retake.",
-  ],
-  [
-    "Voice duration",
-    "The recorded dialogue was outside the supported duration.",
-  ],
-  ["Repeated dialogue", "The script repeated a previous line."],
+  ["Upload failed", "The artwork upload failed."],
+  ["Comic verification failed", "The published image could not be verified."],
+  ["Repeated comic", "The title repeated a recent strip."],
+  ["Paused", "Production was paused."],
   ["Empty patch", "The proposed edits produced no code changes."],
   ["Expected clean main", "The checkout needs a clean main branch."],
   [
@@ -88,12 +78,10 @@ const stages = [
   "Checking main before integration",
   "Verifying origin/main and syncing checkout",
   "Drafting code changes",
-  "Researching audio and preparing local voices",
-  "Selecting a recording",
-  "Writing original dialogue and recording local voices",
+  "Writing and illustrating comic",
+  "Uploading and verifying comic",
   "Writing original dialogue",
-  "Recording and checking local voices",
-  "Write batch scripts",
+
   "Writing captions",
   "Preparing specialist findings",
   "Preparing review notes",
@@ -168,8 +156,8 @@ export function publicOutcome(t: Task) {
   if (t.artifact === "txt") return "Memo prepared for Pip.";
   if (t.artifact === "patch")
     return "Patch prepared. No verified commit recorded.";
-  if (t.artifact === "mp4" && t.title.startsWith("Render and publish · "))
-    return "Video published to the feed.";
+  if (t.agent === "Reel" && t.result?.startsWith("Comic published · "))
+    return "Comic published to the feed.";
   if (t.result === "Types, lint, tests and builds passed") return t.result;
   if (t.agent === "Byte") return "Task completed. No verified commit recorded.";
   return null;

@@ -1,15 +1,13 @@
-import { voiceReady } from "./workers/voice.ts";
 import { connection } from "./database.ts";
 import { readAllowance } from "./allowance.ts";
 import { trackUsage } from "./model.ts";
 import { shiftTime, type Allowance } from "../packages/core/src/shift.ts";
-import { importSound } from "./sounds.ts";
 import { founderAccess } from "./founder.ts";
 import { publicJob } from "./public-studio.ts";
 import { production } from "./production.ts";
 import { readiness } from "./readiness.ts";
 import { catalog } from "./catalog.ts";
-import { videoRoutes } from "./videos.ts";
+import { comicRoutes } from "./comics.ts";
 import { scheduler, day } from "./workers/scheduler.ts";
 import { createReadStream } from "node:fs";
 import { z } from "zod";
@@ -26,7 +24,7 @@ trackUsage((line) => {
     .record(day(), line)
     .catch(() => console.error("Token recording failed"));
 });
-const videos = videoRoutes(true, await catalog(process.env.HQ_DB));
+const comics = comicRoutes(true, await catalog(process.env.HQ_DB));
 const port = Number(process.env.HQ_PORT ?? 4791);
 const host = "127.0.0.1:" + port;
 const access = founderAccess();
@@ -131,7 +129,6 @@ async function updateStudio() {
   if (!clients.size) return;
   const current = JSON.stringify({
     policies: await store.work.rules.history(),
-    audioReady: await floor.audio.ready(),
     production: await floor.status(),
     directions: await floor.history(),
     budget: enabled
@@ -232,26 +229,6 @@ const app = httpServer(async (req, res) => {
     res.writeHead(401).end();
     return;
   }
-  if (req.url === "/api/sounds") {
-    if (req.method === "GET") {
-      res
-        .writeHead(200, { "Content-Type": "application/json" })
-        .end(JSON.stringify(await floor.audio.list()));
-      return;
-    }
-    if (req.method === "POST" && req.headers["x-studio-control"] === "1") {
-      void importSound(req, floor.audio)
-        .then(() => {
-          res.writeHead(204).end();
-          last = "";
-          refresh();
-        })
-        .catch(() => res.writeHead(400).end());
-      return;
-    }
-    res.writeHead(405).end();
-    return;
-  }
   if (
     req.url === "/api/readiness" &&
     req.method === "POST" &&
@@ -260,29 +237,12 @@ const app = httpServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json");
     void checkStudio(req.headers["x-recheck"] === "1", enabled, aiEnabled)
-      .then((report) => {
-        const ready = voiceReady();
-        res.end(
-          JSON.stringify({
-            ...report,
-            checks: [
-              ...report.checks,
-              {
-                name: "Echo local voices",
-                status: ready ? "pass" : "fail",
-                detail: ready
-                  ? "Offline voice and transcription models installed"
-                  : "Install local voices on the worker before producing new skits.",
-              },
-            ],
-          }),
-        );
-      })
+      .then((report) => res.end(JSON.stringify(report)))
       .catch(() => res.writeHead(503).end());
     return;
   }
-  if (await videos(req, res)) return;
-  const output = req.url?.match(/^\/api\/outputs\/(\d+)\.(mp4|patch|txt)$/);
+  if (await comics(req, res)) return;
+  const output = req.url?.match(/^\/api\/outputs\/(\d+)\.(patch|txt)$/);
   if (req.method === "GET" && output) {
     const [, id, extension] = output;
     if (
@@ -296,10 +256,7 @@ const app = httpServer(async (req, res) => {
     }
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader(
-      "Content-Type",
-      extension === "mp4" ? "video/mp4" : "text/plain; charset=utf-8",
-    );
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
     createReadStream(".data/outputs/" + id + "." + extension)
       .on("error", () => res.destroy())
       .pipe(res);

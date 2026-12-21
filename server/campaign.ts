@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Store } from "./database.ts";
-import { skit } from "./skit.ts";
+
 import { day, nextNight } from "./day.ts";
 import {
   control,
@@ -8,21 +8,15 @@ import {
   productionStatus,
   versions,
 } from "../packages/core/src/production.ts";
-// Older saved campaigns contain editorial revisions and corrections.
-// Strip obsolete checkpoint fields while keeping new direction commands strict.
 export const state = direction.strip().extend({
   version: z.number().int().positive(),
-  auditId: z.number().nullable().default(null),
+  batch: z.uuid(),
   paused: z.boolean(),
   date: z.string(),
-  nextRun: z.number().nullable().default(null),
+  nextRun: z.number().nullable(),
   status: z.string(),
-  phase: z.enum(["plan", "write", "review", "publish", "done"]),
-  brief: z.string(),
-  videos: z.array(skit),
-  pending: z.array(
-    z.object({ index: z.number(), key: z.string(), job: z.number() }),
-  ),
+  phase: z.enum(["draw", "done"]),
+  stripId: z.string(),
   published: z.number(),
   rejected: z.number(),
   attempts: z.number(),
@@ -41,15 +35,13 @@ export function fresh(
       daily: input.daily,
     }),
     version,
-    auditId: null,
+    batch: crypto.randomUUID(),
+    stripId: "comic-" + crypto.randomUUID(),
     paused: false,
     date: day(),
     nextRun: null,
-    status: "Waiting for Pip",
-    phase: "plan",
-    brief: "",
-    videos: [],
-    pending: [],
+    status: "Waiting for Reel",
+    phase: "draw",
     published: 0,
     rejected: 0,
     attempts: 0,
@@ -61,6 +53,9 @@ export function campaignControls(
   db: Store,
   isBusy: () => boolean = () => false,
 ) {
+  db.fixture(
+    "CREATE TABLE IF NOT EXISTS comic_schedule(id INTEGER PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS directions(id INTEGER PRIMARY KEY,message TEXT NOT NULL,created INTEGER NOT NULL,restored INTEGER);",
+  );
   const history = async () =>
     versions.parse(
       await db
@@ -73,7 +68,9 @@ export function campaignControls(
         "SELECT id,message FROM slopskits.directions ORDER BY id DESC LIMIT 1",
       )
       .get();
-  const read = db.prepare("SELECT data FROM slopskits.production WHERE id=1");
+  const read = db.prepare(
+    "SELECT data FROM slopskits.comic_schedule WHERE id=1",
+  );
   async function load() {
     const raw = (await read.get())?.data;
     return raw ? state.parse(JSON.parse(String(raw))) : null;
@@ -81,7 +78,7 @@ export function campaignControls(
   async function save(s: State) {
     await db
       .prepare(
-        "INSERT INTO slopskits.production VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+        "INSERT INTO slopskits.comic_schedule VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
       )
       .run(JSON.stringify(s));
   }
@@ -92,7 +89,7 @@ export function campaignControls(
     await atomic(async () => {
       if (!db.local)
         await db.exec(
-          "LOCK TABLE slopskits.production IN SHARE ROW EXCLUSIVE MODE",
+          "LOCK TABLE slopskits.comic_schedule IN SHARE ROW EXCLUSIVE MODE",
         );
       const s = await load();
       if (cmd.action === "save" || cmd.action === "restore") {
@@ -133,14 +130,6 @@ export function campaignControls(
             .get(s.job))
         )
           throw Error("Wait for the current job");
-        if (s)
-          for (const id of [s.job, ...s.pending.map((p) => p.job)])
-            if (id)
-              await db
-                .prepare(
-                  "UPDATE slopskits.work SET state='interrupted',finished=?,result='Direction replaced' WHERE id=? AND state='queued'",
-                )
-                .run(Date.now(), id);
         const batch = fresh(
           { ...cmd, message: String(version.message) },
           cmd.version,
@@ -148,7 +137,7 @@ export function campaignControls(
         if (cmd.daily) {
           batch.phase = "done";
           batch.nextRun = nextNight();
-          batch.status = "Scheduled for 9 PM PHT";
+          batch.status = "Scheduled for 7 PM PHT";
         }
         await save(batch);
       } else {

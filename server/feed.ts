@@ -2,9 +2,9 @@ import { mkdirSync } from "node:fs";
 import { httpServer } from "./http.ts";
 import { createServer as vite } from "vite";
 import { catalog } from "./catalog.ts";
-import { videoRoutes } from "./videos.ts";
+import { comicRoutes } from "./comics.ts";
 mkdirSync(".data", { recursive: true });
-const route = videoRoutes(false, await catalog(process.env.HQ_DB));
+const route = comicRoutes(false, await catalog(process.env.HQ_DB));
 const port = Number(process.env.FEED_PORT ?? 4792);
 const host = "127.0.0.1:" + port;
 const app = httpServer(async (req, res) => {

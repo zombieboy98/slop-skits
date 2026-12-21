@@ -35,8 +35,7 @@ function outcome(t: Task) {
   if (t.result === "Checklist only · no deployment") return "Checklist";
   if (t.artifact === "txt") return "Memo";
   if (t.artifact === "patch") return "Patch only";
-  if (t.artifact === "mp4" && t.title.startsWith("Render and publish · "))
-    return "Published";
+  if (t.result?.startsWith("Comic published")) return "Published";
   return "Done";
 }
 function Entry({
@@ -95,7 +94,8 @@ function Entry({
     : t.stage && t.state === "running"
       ? t.stage
       : detail;
-  const artifact = local && t.artifact && t.state === "done";
+  const artifact =
+    local && t.artifact && t.artifact !== "mp4" && t.state === "done";
   return (
     <div className="entry">
       <div className="run-meta">
@@ -147,12 +147,7 @@ function Entry({
           target="_blank"
           rel="noreferrer"
         >
-          {t.artifact === "mp4"
-            ? "Watch video"
-            : t.artifact === "patch"
-              ? "Inspect patch"
-              : "Read memo"}{" "}
-          ↗
+          {t.artifact === "patch" ? "Inspect patch" : "Read memo"} ↗
         </a>
       )}
       {next ? (

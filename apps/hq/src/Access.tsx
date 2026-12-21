@@ -48,7 +48,7 @@ export function Login({
       <p>
         {history
           ? "Sign in as founder to see task titles, results and failure details."
-          : "Founder access is required to direct the team. Everyone can follow the work and rate skits on the feed."}
+          : "Founder access is required to direct the team. Everyone can follow the work and rate comics on the feed."}
       </p>
       <form
         onSubmit={(e) => {
@@ -86,13 +86,13 @@ export function Audience({ data, close }: { data: Impact; close: () => void }) {
       <small>STUDIO / PUBLIC LOG</small>
       <h2>Audience impact</h2>
       <p>
-        Every batch starts with Pip checking the latest skits. Your votes, watch
-        time and feedback help shape the next experiment.
+        Reel looks at recent comics before drawing each strip. Your votes,
+        reading time and feedback help shape the next experiment.
       </p>
       <div className="signals">
         {[
-          ["Plays", n.views],
-          ["Finished", n.completed],
+          ["Reads", n.views],
+          ["Shares", n.shares],
           ["Early skips", n.early],
           ["😂 Laughs", n.laughs],
           ["😐 Flat", n.flat],
@@ -105,30 +105,8 @@ export function Audience({ data, close }: { data: Impact; close: () => void }) {
           </div>
         ))}
       </div>
-      <h3>What Pip decided</h3>
-      {!data.decisions.length && (
-        <p>
-          No production decisions yet. Pip’s first plan will appear here after
-          the team reviews the audience signals.
-        </p>
-      )}
-      {data.decisions.map((d) => (
-        <article key={d.created}>
-          <small>{new Date(d.created).toLocaleString()}</small>
-          <p>
-            Pip reviewed {d.views} plays, {d.laughs} laughs, {d.flat} flat
-            reactions, {d.unclear} unclear reactions and {d.comments} messages.
-          </p>
-          <p>
-            {d.completed} finished · {d.early} skipped early
-          </p>
-          <small>{d.influence}</small>
-          <h3>{d.experiment}</h3>
-          {d.published} published
-        </article>
-      ))}
       <a className="floor-link" href="/home">
-        Watch and rate skits →
+        Read and rate comics →
       </a>
     </aside>
   );

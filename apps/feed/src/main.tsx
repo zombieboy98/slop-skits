@@ -9,7 +9,6 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  ListVideo,
   BookOpen,
   Building2,
   ArrowUp,
@@ -17,82 +16,61 @@ import {
   Flame,
   TrendingUp,
   Sparkles,
-  Play,
   MessageCircle,
   Send,
   X,
-  AudioLines,
-  Volume2,
-  VolumeX,
+  Check,
 } from "lucide-react";
 import "@fontsource-variable/space-grotesk";
 import {
   reactions,
-  comicId,
   publicClip,
   rank,
   type Tab,
   type Clip,
 } from "../../../packages/core/src/catalog.ts";
 import { guest, send } from "./clips";
-import { observe } from "./watch";
 import { Comic } from "./Comic";
-import { insertPilot, trackDwell, type FeedItem } from "./pilot";
+import { trackDwell } from "./dwell";
 import "./style.css";
 const filters = [
   { name: "Hot", Icon: Flame },
   { name: "Trending", Icon: TrendingUp },
   { name: "Fresh", Icon: Sparkles },
 ] as const;
-function Skit({
+function ComicCard({
   browsing,
   clip,
   index,
   tab,
   focus,
-  muted,
-  sound,
 }: {
   browsing: boolean;
-  clip: FeedItem;
+  clip: Clip;
   index: number;
   tab: Tab;
   focus: (i: number) => void;
-  muted: boolean;
-  sound: () => void;
 }) {
-  const comic = !("duration" in clip);
   const card = useRef<HTMLElement>(null);
   const dwell = useRef<ReturnType<typeof trackDwell> | null>(null);
-  const media = useRef<HTMLVideoElement>(null);
-  const control = useRef<ReturnType<typeof observe> | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [paused, pause] = useState(true);
-  const [ending, reveal] = useState(false);
   const [text, edit] = useState("");
   const [status, set] = useState("");
   const [saving, busy] = useState(false);
   const [vote, choose] = useState(() => guest.read(clip.id));
   const select = useEffectEvent(() => focus(index));
   useEffect(() => {
-    if (!media.current) return;
-    const watcher = observe(media.current, clip.id, tab, select);
-    control.current = watcher;
-    return () => watcher.dispose();
-  }, [clip.id, tab]);
-  useEffect(() => {
-    if (!card.current || index > 2) return;
+    if (!card.current) return;
     const tracker = trackDwell(card.current, clip.id, tab, () => {
-      if (comic) select();
+      select();
     });
     dwell.current = tracker;
     return () => {
       tracker.dispose();
       dwell.current = null;
     };
-  }, [clip.id, tab, index, comic]);
+  }, [clip.id, tab, index]);
   useEffect(() => {
-    control.current?.feedback(browsing);
     dwell.current?.feedback(browsing);
   }, [browsing, index]);
   async function share() {
@@ -126,7 +104,6 @@ function Skit({
         type: "vote",
         id: clip.id,
         value: next,
-        ...(index <= 2 && { tab }),
       });
       choose(next);
       guest.vote(clip.id, next ?? "");
@@ -150,63 +127,11 @@ function Skit({
     }
   }
   return (
-    <article
-      ref={card}
-      id={clip.id}
-      className={comic ? "comic" : clip.id.startsWith("reel-") ? "baked" : ""}
-      aria-label={clip.title}
-    >
-      {comic ? (
-        <Comic />
-      ) : (
-        <button
-          className="screen"
-          aria-label={paused ? "Play" : "Pause"}
-          onClick={() => control.current?.toggle()}
-        >
-          <video
-            muted={muted}
-            playsInline
-            preload="none"
-            src={"/api/media/" + clip.id + ".mp4"}
-            ref={media}
-            onError={() => set("Video unavailable")}
-            onPlay={() => pause(false)}
-            onPause={() => pause(true)}
-            onTimeUpdate={(e) => {
-              const v = e.currentTarget;
-              reveal(v.currentTime >= clip.duration / 2);
-              v.parentElement?.style.setProperty(
-                "--time",
-                String(v.currentTime / clip.duration),
-              );
-            }}
-          />
-          <strong>{ending ? clip.payoff : clip.setup}</strong>
-          {paused && <Play className="play" size={58} fill="white" />}
-        </button>
-      )}
-      {clip.id.startsWith("reel-") && (
-        <button
-          className="sound"
-          aria-label={muted ? "Unmute" : "Mute"}
-          onClick={sound}
-        >
-          {muted ? <VolumeX /> : <Volume2 />}
-        </button>
-      )}
+    <article ref={card} id={clip.id} className="comic" aria-label={clip.title}>
+      <Comic clip={clip} />
       <div className="info">
-        <small>
-          {comic ? (
-            "KOMIKS"
-          ) : (
-            <>
-              AI SKIT <i /> {clip.duration}s
-            </>
-          )}
-        </small>
+        <small>KOMIKS · {clip.niche}</small>
         <h2>{clip.title}</h2>
-        <span>{comic ? clip.niche : clip.category + " · " + clip.niche}</span>
         <div className="votes">
           {reactions.map(({ id, emoji, label }) => (
             <button
@@ -218,34 +143,31 @@ function Skit({
               onClick={() => void rate(id)}
             >
               <span aria-hidden="true">{emoji}</span>
-              {label}
+              <span className="reaction-label">{label}</span>
             </button>
           ))}
-          {index <= 2 && (
-            <button
-              className="reaction more"
-              aria-label="Share"
-              onClick={() => void share()}
-            >
-              <Send />
-              Share
-            </button>
-          )}
-          {!comic && (
-            <button
-              className="reaction more"
-              aria-label="Feedback"
-              onClick={() => {
-                set("");
-                control.current?.feedback(true);
-                dwell.current?.feedback(true);
-                dialog.current?.showModal();
-              }}
-            >
-              <MessageCircle />
-              Feedback
-            </button>
-          )}
+
+          <button
+            className="reaction more"
+            aria-label="Share"
+            onClick={() => void share()}
+          >
+            <Send />
+            Share
+          </button>
+
+          <button
+            className="reaction more"
+            aria-label="Feedback"
+            onClick={() => {
+              set("");
+              dwell.current?.feedback(true);
+              dialog.current?.showModal();
+            }}
+          >
+            <MessageCircle />
+            Feedback
+          </button>
         </div>
         {status && <output>{status}</output>}
       </div>
@@ -253,7 +175,6 @@ function Skit({
         ref={dialog}
         aria-label="Private feedback"
         onClose={() => {
-          control.current?.feedback(false);
           dwell.current?.feedback(false);
         }}
       >
@@ -295,7 +216,7 @@ function Playlist({
   current,
   jump,
 }: {
-  clips: FeedItem[];
+  clips: Clip[];
   current: number;
   jump: (i: number) => void;
 }) {
@@ -308,13 +229,13 @@ function Playlist({
           onClick={() => jump(i)}
         >
           <div className="placeholder">
-            {clip.id === comicId ? <BookOpen /> : <Play />}
+            <BookOpen />
           </div>
           <div>
             <small>
               {current === i ? (
                 <>
-                  <AudioLines size={13} /> SELECTED
+                  <Check size={13} /> SELECTED
                 </>
               ) : (
                 "#" + (i + 1)
@@ -332,10 +253,9 @@ function Feed() {
   const menu = useRef<HTMLDialogElement>(null);
   const [browsing, browse] = useState(false);
   const [tab, change] = useState<Tab>("Hot");
-  const [clips, load] = useState<FeedItem[]>();
+  const [clips, load] = useState<Clip[]>();
   const [error, fail] = useState(false);
   const [current, focus] = useState(0);
-  const [muted, mute] = useState(true);
   const [version, bump] = useState(0);
   const list = useRef<HTMLElement>(null);
   const initialLink = useRef(location.hash.slice(1));
@@ -351,18 +271,17 @@ function Feed() {
   }, [clips]);
   const receive = useEffectEvent((data: unknown) => {
     const ranked = rank(publicClip.array().parse(data), tab);
-    // Keep the watched portion stable and update the upcoming queue in rank order.
+    // Keep the current strip stable and update the upcoming queue in rank order.
     const remaining = new Map(ranked.map((c) => [c.id, c]));
     const prefix: Clip[] = [];
     for (const old of clips?.slice(0, current + 1) ?? []) {
-      if (old.id === comicId) continue;
       const fresh = remaining.get(old.id);
       if (fresh) {
         prefix.push(fresh);
         remaining.delete(old.id);
       }
     }
-    const next = insertPilot([...prefix, ...remaining.values()]);
+    const next = [...prefix, ...remaining.values()];
     const selected = clips?.[current];
     const index = selected ? next.findIndex((c) => c.id === selected.id) : 0;
     const linked = next.findIndex((item) => item.id === initialLink.current);
@@ -412,7 +331,7 @@ function Feed() {
           <img src="/192.png" width="34" height="34" alt="" />
           SlopSkits
         </div>
-        <nav aria-label="Rank videos">
+        <nav aria-label="Rank comics">
           {filters.map(({ name, Icon }) => (
             <button
               aria-pressed={tab === name}
@@ -426,14 +345,14 @@ function Feed() {
         </nav>
         <button
           className="browse"
-          aria-label="Browse skits"
+          aria-label="Browse comics"
           disabled={!clips?.length}
           onClick={() => {
             browse(true);
             menu.current?.showModal();
           }}
         >
-          <ListVideo size={23} />
+          <BookOpen size={23} />
         </button>
         <a
           className="studio-link"
@@ -449,26 +368,24 @@ function Feed() {
           Feed unavailable · Retry
         </button>
       ) : !clips?.length ? (
-        <p>{clips ? "No skits on the feed yet." : "Loading skits…"}</p>
+        <p>{clips ? "No comics on the feed yet." : "Loading comics…"}</p>
       ) : (
         <>
           <main key={tab} ref={list} tabIndex={0} aria-label="AI comedy feed">
             {clips.map((clip, i) => (
-              <Skit
+              <ComicCard
                 browsing={browsing}
                 key={clip.id}
                 clip={clip}
                 index={i}
                 tab={tab}
                 focus={focus}
-                muted={muted}
-                sound={() => mute(!muted)}
               />
             ))}
           </main>
           <aside>
             <div className="count">
-              {tab} skits{" "}
+              {tab} comics{" "}
               <span>
                 {current + 1} / {clips.length}
               </span>
@@ -476,14 +393,14 @@ function Feed() {
             <Playlist clips={clips} current={current} jump={jump} />
             <div className="arrows">
               <button
-                aria-label="Previous skit"
+                aria-label="Previous comic"
                 disabled={!current}
                 onClick={() => jump(current - 1)}
               >
                 <ArrowUp />
               </button>
               <button
-                aria-label="Next skit"
+                aria-label="Next comic"
                 disabled={current === clips.length - 1}
                 onClick={() => jump(current + 1)}
               >
@@ -494,7 +411,7 @@ function Feed() {
           <dialog
             ref={menu}
             className="menu"
-            aria-label="Skits"
+            aria-label="Comics"
             onClose={() => browse(false)}
           >
             <button
@@ -504,7 +421,7 @@ function Feed() {
             >
               <X />
             </button>
-            <h2>{tab} skits</h2>
+            <h2>{tab} comics</h2>
             {browsing && (
               <Playlist clips={clips} current={current} jump={jump} />
             )}

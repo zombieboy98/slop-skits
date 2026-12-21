@@ -1,4 +1,5 @@
-import { fixtureVideo } from "./fixture-video.mjs";
+import { catalog } from "../server/catalog.ts";
+import { database } from "../server/database.ts";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -9,7 +10,7 @@ const dir = mkdtempSync(tmpdir() + "/feed-");
 mkdirSync(".data", { recursive: true });
 const env = {
   ...process.env,
-  TEST_VIDEO: fixtureVideo(dir),
+
   HQ_DB: dir + "/test.sqlite",
   HQ_PORT: "4795",
   FEED_PORT: "4794",
@@ -17,6 +18,15 @@ const env = {
   FOUNDER_PASSWORD: "test-screening",
   HQ_WORKERS: "off",
 };
+const library = await catalog(env.HQ_DB);
+library.close();
+const fixture = await database(env.HQ_DB);
+await fixture
+  .prepare(
+    "INSERT INTO comics(id,title,niche,panels,published) SELECT ?,?,niche,panels,? FROM comics WHERE id='comic-baon'",
+  )
+  .run("comic-" + crypto.randomUUID(), "Another comic", Date.now());
+fixture.close();
 const servers = [];
 const browser = await chromium.launch({
   channel: "chrome",
@@ -50,17 +60,16 @@ try {
     page.setDefaultTimeout(6500);
     page.on("pageerror", (e) => console.error(e));
     await page.goto(base);
-    await page.waitForFunction(
-      () => document.querySelector("video")?.currentTime > 0,
-    );
+    await page.locator(".comic").first().waitFor();
+    assert.equal(await page.locator("video").count(), 0);
     await page.screenshot({ path: ".data/feed-" + width + ".png" });
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth),
       width,
     );
     if (width === 390) {
-      await page.getByLabel("Browse skits").click();
-      await page.getByRole("dialog", { name: "Skits" }).waitFor();
+      await page.getByLabel("Browse comics").click();
+      await page.getByRole("dialog", { name: "Comics" }).waitFor();
       await page.getByLabel("Close list").click();
     }
     const first = page.locator("article").first();
@@ -83,11 +92,13 @@ try {
     await page
       .locator("main")
       .evaluate((el) => (el.scrollTop = el.clientHeight));
-    const comic = page.locator("article.comic");
+    const comic = page.locator("#comic-baon");
     await comic.waitFor();
-    assert.equal(await comic.count(), 1);
-    assert.equal(await comic.locator("video, .screen, .sound").count(), 0);
-    await page.waitForFunction(() => document.querySelector("video").paused);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("#comic-baon img")].every(
+        (img) => img.naturalWidth > 0,
+      ),
+    );
     const panels = await comic.locator(".comic-panel").evaluateAll((nodes) =>
       nodes.map((node) => {
         const { x, y, right, bottom } = node.getBoundingClientRect();
@@ -155,20 +166,11 @@ try {
         r.request().postDataJSON().type === "dwell" &&
         r.request().postDataJSON().id === "comic-baon",
     );
-    await page
-      .locator("main")
-      .evaluate((el) => (el.scrollTop = 2 * el.clientHeight));
+    await page.locator("main").evaluate((el) => (el.scrollTop = 0));
     assert.ok((await measured).ok());
-    await page.waitForFunction(
-      () =>
-        document.querySelectorAll("video")[0].paused &&
-        document.querySelectorAll("video")[1].currentTime > 0,
-    );
     for (const name of ["Fresh", "Trending", "Hot"]) {
       await page.getByRole("button", { name, exact: true }).first().tap();
-      await page.waitForFunction(
-        () => document.querySelector("video")?.currentTime > 0,
-      );
+      await page.locator("article.comic").first().waitFor();
     }
     await page.reload();
     await comic
@@ -205,19 +207,19 @@ try {
       await hq.getByLabel("Founder password").fill("test-screening");
       await hq.getByText("Unlock Pip").click();
       await hq.getByLabel("Close", { exact: true }).click();
-      await hq.getByText("Screening room", { exact: true }).click();
+      await hq.getByText("Comic library", { exact: true }).click();
       await hq.locator(".library-item").filter({ hasText: title }).click();
       await hq.getByText("Show the punchline earlier.").waitFor();
       await hq.getByLabel("Private founder notes").fill("Try another setting");
       await hq.getByText("Save review").click();
-      await hq.getByText("Saved · On local feed").waitFor();
+      await hq.getByText("Saved · On feed").waitFor();
       await hq.screenshot({ path: ".data/screening.png" });
       await hq.getByText("Hide from feed").click();
-      await hq.getByText("Approve for local feed").waitFor();
+      await hq.getByText("Approve for feed").waitFor();
       await page.reload();
       await page.locator("article").first().waitFor();
       assert.equal(await page.locator("article").count(), 1);
-      await hq.getByText("Approve for local feed").click();
+      await hq.getByText("Approve for feed").click();
       await hq.getByText("Hide from feed").waitFor();
       assert.equal(
         (await page.request.get(base + "/api/screening")).status(),

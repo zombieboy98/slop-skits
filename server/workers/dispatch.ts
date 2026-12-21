@@ -1,8 +1,7 @@
-import { echoResearch } from "./echo.ts";
-import { lineup, locations } from "../storyboard.ts";
 import { database } from "../database.ts";
-import { voiceReady } from "./voice.ts";
-import { editorial } from "./editorial.ts";
+import { campaignControls } from "../campaign.ts";
+import { createComic } from "../production.ts";
+import { addComic, setupComics } from "../catalog.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -19,7 +18,7 @@ import {
   verifyDeployment,
 } from "./delivery.ts";
 import { byte } from "./byte.ts";
-import { singles } from "../singles.ts";
+
 export type Job = {
   policy: string;
   task: Task;
@@ -90,12 +89,6 @@ export async function execute({
         commit,
       };
     }
-    if (task.agent === "Echo") {
-      stage("Researching audio and preparing local voices");
-      const summary = await echoResearch(folder, task.title, prompt);
-      writeFileSync(out + ".txt", summary);
-      return { summary, artifact: "txt" };
-    }
     if (!["Byte", "Reel"].includes(task.agent)) {
       stage("Preparing specialist findings");
       const result = await structured(
@@ -146,39 +139,30 @@ export async function execute({
         artifact: "patch",
       };
     }
-    stage("Writing original dialogue");
-    if (!voiceReady()) throw Error("Voice unavailable");
     const db = await database(process.env.HQ_DB);
     try {
-      const direction = await db
-        .prepare(
-          "SELECT id,message FROM slopskits.directions ORDER BY id DESC LIMIT 1",
-        )
-        .get();
-      if (!direction) throw Error("Company direction required");
-      const [data] = await editorial.write(
-        {
-          count: 1,
-          audio: [],
-          scenes: await lineup(db, Object.keys(locations).length),
-          direction: direction.message,
-          brief: JSON.stringify({ assignment: task.title, brief }),
-          playbook: { instructions: policy },
-          recentTitles: (
-            await db
-              .prepare(
-                "SELECT title FROM slopskits.clips WHERE published>0 ORDER BY published DESC LIMIT 20",
-              )
-              .all()
-          ).map((r) => String(r.title)),
-        },
+      await setupComics(db);
+      const controls = campaignControls(db);
+      const active = async () => !(await controls.load())?.paused;
+      if (!(await active())) throw Error("Paused");
+      const id = "comic-" + crypto.randomUUID();
+      const story = await createComic(
         db,
+        id,
+        String((await controls.latest())?.message ?? "Original Taglish comic"),
+        prompt,
         stage,
+        active,
       );
-      if (!data) throw Error("Missing script");
-      stage("Queueing for publication");
-      await singles(db).submit(task.id, data, Number(direction.id));
-      return { summary: "Queued for publication · " + data.title };
+      await db.atomic(async () => {
+        if (!db.local)
+          await db.exec(
+            "LOCK TABLE slopskits.comic_schedule IN SHARE ROW EXCLUSIVE MODE",
+          );
+        if (!(await active())) throw Error("Paused");
+        await addComic(db, id, story);
+      });
+      return { summary: "Comic published · " + story.title };
     } finally {
       db.close();
     }

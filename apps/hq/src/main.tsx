@@ -5,7 +5,6 @@ import {
   roster,
   type Policies,
 } from "../../../packages/core/src/policies.ts";
-import { Sounds } from "./Sounds";
 import { Login, Audience } from "./Access";
 import { impact, type Impact } from "../../../packages/core/src/studio.ts";
 import { Direction } from "./Direction";
@@ -17,7 +16,7 @@ import {
 } from "../../../packages/core/src/production.ts";
 import { Readiness } from "./Readiness";
 import { Screening } from "./Screening";
-import { Clapperboard } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { Queue, TaskIcon } from "./Queue";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -44,7 +43,6 @@ import { z } from "zod";
 const hosted = import.meta.env.MODE === "hosted";
 const snapshot = z.object({
   policies,
-  audioReady: z.boolean(),
   production: productionStatus,
   directions: versions,
   inbox,
@@ -60,7 +58,6 @@ const spectator = z.object({
 function App() {
   const [rules, setRules] = useState<Policies>([]);
   const [team, setTeam] = useState<Employee[]>([]);
-  const [audioReady, setAudioReady] = useState(false);
   const [founder, unlock] = useState(false);
   const [login, promptLogin] = useState(false);
   const [audience, report] = useState<Impact>();
@@ -234,7 +231,6 @@ function App() {
         inbox: true,
         directions: true,
         production: true,
-        audioReady: true,
       });
       return pollVisible(
         "/api/inbox",
@@ -243,7 +239,6 @@ function App() {
           const data = privateData.parse(body);
           setJobs(data.tasks);
           setBudget("Founder activity");
-          setAudioReady(data.audioReady);
           setCampaign(data.production);
           setHistory(data.directions);
           update(data.inbox);
@@ -262,7 +257,6 @@ function App() {
     events.onmessage = (e) => {
       const data = snapshot.parse(JSON.parse(String(e.data)));
       setRules(data.policies);
-      setAudioReady(data.audioReady);
       setCampaign(data.production);
       setHistory(data.directions);
       update(data.inbox);
@@ -349,7 +343,7 @@ function App() {
                   show(true);
                 }}
               >
-                <Clapperboard size={17} /> Screening room
+                <BookOpen size={17} /> Comic library
               </button>
             )}
             <button onClick={message}>
@@ -488,11 +482,9 @@ function App() {
           <p>{person.detail}</p>
           {founder && chat ? (
             <>
-              {!hosted && <Sounds />}
               <details className="direction-toggle">
                 <summary>Company direction & production</summary>
                 <Direction
-                  audioReady={audioReady}
                   history={history}
                   current={campaign}
                   connected={hosted ? synced : connected}

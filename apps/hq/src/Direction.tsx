@@ -6,18 +6,16 @@ import type {
 } from "../../../packages/core/src/production.ts";
 
 export function Direction({
-  audioReady,
   history,
   current,
   connected,
 }: {
-  audioReady: boolean;
   history: Versions;
   current: ProductionStatus;
   connected: boolean;
 }) {
   const [draft, edit] = useState("");
-  const [count, size] = useState("5");
+  const [count, size] = useState("10");
   const [daily, repeat] = useState(false);
   const [status, set] = useState("");
   const latest = history[0];
@@ -54,7 +52,7 @@ export function Direction({
         </>
       ) : (
         <p>
-          Tell Pip who the videos are for, what should make them funny and what
+          Tell Pip who the comics are for, what should make them funny and what
           to avoid.
         </p>
       )}
@@ -103,13 +101,7 @@ export function Direction({
           ))}
         </details>
       )}
-      <h3>Video production</h3>
-      {!audioReady && (
-        <p>
-          Echo records original dialogue on the worker. You can start without
-          uploading any meme audio.
-        </p>
-      )}
+      <h3>Comic production</h3>
       {current ? (
         <>
           <small>
@@ -119,14 +111,13 @@ export function Direction({
           <p>{current.status}</p>
           {current.daily && !current.paused && current.nextRun && (
             <p>
-              Next analysis ·{" "}
+              Next batch ·{" "}
               {new Date(current.nextRun).toLocaleDateString("en-PH", {
                 timeZone: "Asia/Manila",
                 month: "short",
                 day: "numeric",
               })}{" "}
-              at 9 PM PHT. Pip reviews performance before Reel writes{" "}
-              {current.count} skits.
+              at 7 PM PHT. Reel writes and illustrates {current.count} comics.
             </p>
           )}
           {running && latest?.message !== current.message && (
@@ -152,9 +143,9 @@ export function Direction({
       {latest && (!running || current?.paused) && (
         <>
           <label>
-            Videos per batch{" "}
+            Comics per batch{" "}
             <input
-              aria-label="Videos per batch"
+              aria-label="Comics per batch"
               type="number"
               min={1}
               max={20}
@@ -168,11 +159,11 @@ export function Direction({
               checked={daily}
               onChange={(e) => repeat(e.target.checked)}
             />{" "}
-            Schedule daily · 9 PM PHT
+            Schedule daily · 7 PM PHT
           </label>
           <p>
-            Pip updates the video playbook. Reel uploads videos to public R2 and
-            posts them to the feed. Keep HQ running.
+            Reel checks each strip, uploads it to public R2 and posts them to
+            the feed. Keep HQ running.
           </p>
           <button
             className="cta"

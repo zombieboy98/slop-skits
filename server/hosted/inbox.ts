@@ -9,13 +9,10 @@ export default founderRoute(async (req) => {
     const db = await database(process.env.HQ_DB);
     try {
       const controls = campaignControls(db);
-      const [inbox, directions, production, audio, tasks] = await Promise.all([
+      const [inbox, directions, production, tasks] = await Promise.all([
         readInbox(db),
         controls.history(),
         controls.status(),
-        db
-          .prepare("SELECT 1 FROM slopskits.sounds WHERE length(pcm)>0 LIMIT 1")
-          .get(),
         readTasks(db),
       ]);
       return reply(200, {
@@ -23,7 +20,6 @@ export default founderRoute(async (req) => {
         directions,
         production,
         tasks,
-        audioReady: !!audio,
       });
     } finally {
       db.close();

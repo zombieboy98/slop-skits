@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { configuration } from "./assets.ts";
 const env = configuration();
 const privateKeys = [
-  "YOUTUBE_API_KEY",
+
   "FOUNDER_PASSWORD",
   "DATABASE_URL",
   "R2_ACCESS_KEY_ID",
